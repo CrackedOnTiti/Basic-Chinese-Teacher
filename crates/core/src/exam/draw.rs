@@ -254,6 +254,125 @@ impl Drawer<'_> {
         out
     }
 
+    fn measures(&mut self) -> Result<Part> {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        let mut questions = Vec::new();
+        for m in self.ranked(Section::Measures, content::measures()?, |m| {
+            m.sentence.clone()
+        }) {
+            let count = counts.entry(m.accepted[0].clone()).or_default();
+            if questions.len() == Section::Measures.size().0 || *count == SAME_MEASURE {
+                continue;
+            }
+            *count += 1;
+            let why = if m.note.is_empty() {
+                measure_rule(&m.accepted[0]).to_string()
+            } else {
+                m.note
+            };
+            questions.push(Question {
+                asked: Asked {
+                    prompt: m.sentence.clone(),
+                    hint: String::new(),
+                    options: Vec::new(),
+                },
+                key: Key {
+                    link: self.link(&m.point)?,
+                    item: m.sentence,
+                    accepted: m.accepted,
+                    equal: m.equal,
+                    why,
+                    pinyin: String::new(),
+                    meaning: String::new(),
+                },
+            });
+        }
+        self.rng.shuffle(&mut questions);
+        Ok(Part {
+            section: Section::Measures,
+            bank: MEASURE_WORDS.map(String::from).to_vec(),
+            passage: None,
+            questions,
+        })
+    }
+
+    fn choices(&mut self) -> Result<Part> {
+        // Some questions only differ in their options.
+        let id = |c: &content::Choice| format!("{} {}", c.question, c.correct);
+        let mut picked = self.ranked(Section::Choices, content::choices()?, id);
+        picked.truncate(Section::Choices.size().0);
+        self.rng.shuffle(&mut picked);
+        let mut questions = Vec::new();
+        for c in picked {
+            questions.push(Question {
+                asked: Asked {
+                    options: self.options(&c.correct, &c.wrong),
+                    prompt: c.question.clone(),
+                    hint: String::new(),
+                },
+                key: Key {
+                    item: id(&c),
+                    link: self.link(&c.point)?,
+                    accepted: vec![c.correct],
+                    equal: false,
+                    why: c.why,
+                    pinyin: String::new(),
+                    meaning: String::new(),
+                },
+            });
+        }
+        Ok(Part {
+            section: Section::Choices,
+            bank: Vec::new(),
+            passage: None,
+            questions,
+        })
+    }
+
+    /// One text. Unlike single questions, a new text comes before one with mistakes: the same
+    /// text again would only test the memory of it.
+    fn reading(&mut self) -> Result<Part> {
+        let mut readings = content::readings()?;
+        self.rng.shuffle(&mut readings);
+        let last = |r: &content::Reading| {
+            let ids = r.questions.iter().map(|q| reading_id(r, q));
+            let past = ids.filter_map(|id| self.past.get(&(Section::Reading, id)));
+            past.map(|p| p.paper).max()
+        };
+        let text = readings
+            .iter()
+            .min_by_key(|r| last(r))
+            .ok_or_else(|| Error::Invalid("There is no text to read.".into()))?;
+        let mut questions = Vec::new();
+        for q in &text.questions {
+            questions.push(Question {
+                asked: Asked {
+                    prompt: q.question.clone(),
+                    hint: String::new(),
+                    options: self.options(&q.correct, &q.wrong),
+                },
+                key: Key {
+                    item: reading_id(text, q),
+                    accepted: vec![q.correct.clone()],
+                    equal: false,
+                    why: format!("In the text: {}", q.evidence),
+                    pinyin: String::new(),
+                    meaning: String::new(),
+                    link: self.link(&q.point)?,
+                },
+            });
+        }
+        Ok(Part {
+            section: Section::Reading,
+            bank: Vec::new(),
+            passage: Some(Passage {
+                zh: text.text.clone(),
+                py: text.pinyin.join(" "),
+            }),
+            questions,
+        })
+    }
+
 }
 
 fn reading_id(text: &content::Reading, q: &content::ReadingQuestion) -> String {
