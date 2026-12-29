@@ -92,3 +92,149 @@
       : "Not quite. Trace it once more, then try again.";
   });
 </script>
+
+<svelte:window {onkeydown} />
+
+{#if card === null}
+  <div class="card">
+    <Grid text="写" />
+    <h1>Done for today</h1>
+    <p class="soft">The characters come back when it is time to write them again.</p>
+    <button class="main" {@attach focus} onclick={() => go({ name: "today" })}>Back to today</button>
+  </div>
+{:else if card}
+  <p class="soft left">{plural(card.left, "character")} left</p>
+  <div class="card">
+    <div class="cue">
+      {#if card.step === "trace"}
+        <p class="soft">{card.new ? "New character: trace it" : "Trace it once more"}</p>
+      {:else}
+        <p class="soft">
+          {card.step === "word" ? "Write the whole word from memory" : "Write it from memory"}
+        </p>
+      {/if}
+      <p class="reading">
+        {#if checked || card.step === "trace"}
+          <span lang="zh-Hans">{card.cue.word}</span>
+        {:else if card.step === "memory" && !alone}
+          <span lang="zh-Hans">{cueText}</span>
+        {/if}
+        {card.cue.pinyin}
+      </p>
+      <p class="meaning">{card.cue.meaning}</p>
+    </div>
+
+    {#if checked}
+      <div class="results">
+        {#each checked.squares as square, i (i)}
+          <div class="result"><Compare {square} drawing={drawings[i] ?? []} /></div>
+        {/each}
+      </div>
+      <p role="status" class={{ good: checked.right && card.step !== "trace" }}>{verdict}</p>
+      <div class="actions">
+        <button class="main" {@attach focus} onclick={() => record(checked?.right ?? false)}>
+          Continue
+        </button>
+        {#if card.step !== "trace" && !gaveUp}
+          <button onclick={() => record(!checked?.right)}>
+            {checked.right ? "Count it as wrong" : "Count it as right"}
+          </button>
+        {/if}
+      </div>
+    {:else}
+      {#key count}
+        <div class="squares" style:--count={drawings.length + (card.glyph ? 1 : 0)}>
+          {#if card.glyph}
+            <div class="square"><StrokeOrder glyph={card.glyph} animate numbers /></div>
+          {/if}
+          {#each drawings as drawing, i (i)}
+            <div class="square">
+              <DrawSquare
+                {drawing}
+                outline={card.glyph}
+                label="Square {i + 1} of {drawings.length}, write here"
+                online={(line) => add(i, line)}
+              />
+            </div>
+          {/each}
+        </div>
+      {/key}
+      <div class="actions">
+        <button class="main" disabled={!history.length} onclick={check}>
+          Check <kbd>Enter</kbd>
+        </button>
+        <button disabled={!history.length} onpointerdown={keepFocus} onclick={undo}>
+          Undo <kbd>Z</kbd>
+        </button>
+        <button disabled={!history.length} onpointerdown={keepFocus} onclick={clear}>Clear</button>
+      </div>
+      {#if card.step !== "trace"}
+        <button class="link" onclick={giveUp}>I don't remember</button>
+      {:else if card.new}
+        <button class="link" onclick={claim}>I can already write this</button>
+      {/if}
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .left {
+    text-align: right;
+    font-size: 0.9rem;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    text-align: center;
+  }
+  .reading {
+    font-size: 1.7rem;
+    line-height: 1.3;
+    color: var(--red);
+  }
+  .reading span {
+    margin-right: 0.35em;
+    color: var(--ink);
+  }
+  .meaning {
+    font-size: 1.3rem;
+  }
+  .squares,
+  .results {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.25rem;
+    width: 100%;
+  }
+  .square {
+    /* Large enough to write in, and the buttons stay in view. */
+    --share: calc((100% - (var(--count) - 1) * 1.25rem) / var(--count));
+    flex: 0 1 min(clamp(14rem, 52vh, 26rem), max(11rem, var(--share)));
+  }
+  .result {
+    flex: 0 1 34rem;
+  }
+  .result:not(:only-child) {
+    flex-basis: 26rem;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+  }
+  .actions button:disabled {
+    opacity: 0.45;
+  }
+  kbd {
+    font: inherit;
+    font-size: 0.85rem;
+    opacity: 0.65;
+  }
+  .good {
+    color: var(--good);
+  }
+</style>
