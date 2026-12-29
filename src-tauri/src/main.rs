@@ -3,9 +3,10 @@
 use std::error::Error;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use chrono::{Local, NaiveDate, TimeDelta};
+use practice_core::exam::{self, Answer, Kind};
 use practice_core::progress::Deck;
 use practice_core::session::{Card, Feedback, Session};
 use practice_core::settings::Settings;
@@ -27,6 +28,8 @@ struct Open {
     writing: Option<writing::Session>,
     /// When the current card was shown.
     shown: Option<Instant>,
+    /// The paper on screen, and up to when its time was counted.
+    exam: Option<(i64, Instant)>,
 }
 
 impl Open {
@@ -36,6 +39,24 @@ impl Open {
             pace::record(&self.conn, deck, shown.elapsed().as_secs_f64())?;
         }
         Ok(())
+    }
+}
+
+impl Open {
+    /// Counts the time spent on the paper on screen. Returns what is left of a mock.
+    fn count_time(&mut self, id: i64) -> practice_core::Result<Option<u32>> {
+        /// The screen calls every few seconds. After a longer gap it was not running.
+        const LONGEST: Duration = Duration::from_secs(90);
+        let spent = match &mut self.exam {
+            Some((paper, until)) if *paper == id => {
+                // Whole seconds only, the rest counts the next time.
+                let spent = Duration::from_secs(until.elapsed().as_secs());
+                *until += spent;
+                spent.min(LONGEST)
+            }
+            _ => Duration::ZERO,
+        };
+        exam::add_time(&self.conn, id, spent.as_secs() as u32)
     }
 }
 
@@ -171,6 +192,60 @@ fn record_writing(app: State<App>, right: bool) -> Result<(), String> {
     app.in_writing(|session, conn| session.record(conn, right, today()))
 }
 
+#[tauri::command]
+fn exam_home(app: State<App>) -> Result<exam::Home, String> {
+    app.run(|open| exam::home(&open.conn))
+}
+
+/// Starts a paper, or finds the open one of the same kind.
+#[tauri::command]
+fn start_exam(app: State<App>, kind: Kind) -> Result<i64, String> {
+    app.run(|open| exam::start(&mut open.conn, kind, today(), &mut fastrand::Rng::new()))
+}
+
+#[tauri::command]
+fn open_exam(app: State<App>, id: i64) -> Result<exam::Open, String> {
+    app.run(|open| {
+        open.exam = Some((id, Instant::now()));
+        exam::load(&open.conn, id)
+    })
+}
+
+#[tauri::command]
+fn count_exam_time(app: State<App>, id: i64) -> Result<Option<u32>, String> {
+    app.run(|open| open.count_time(id))
+}
+
+#[tauri::command]
+fn save_exam_answer(
+    app: State<App>,
+    id: i64,
+    part: usize,
+    question: usize,
+    answer: Answer,
+) -> Result<(), String> {
+    app.run(|open| exam::save_answer(&open.conn, id, part, question, &answer))
+}
+
+#[tauri::command]
+fn finish_exam(app: State<App>, id: i64) -> Result<(), String> {
+    app.run(|open| {
+        open.count_time(id)?;
+        open.exam = None;
+        exam::finish(&mut open.conn, id, today()).map(|_| ())
+    })
+}
+
+#[tauri::command]
+fn exam_report(app: State<App>, id: i64) -> Result<exam::Report, String> {
+    app.run(|open| exam::finished(&open.conn, id))
+}
+
+#[tauri::command]
+fn discard_exam(app: State<App>, id: i64) -> Result<(), String> {
+    app.run(|open| exam::discard(&open.conn, id))
+}
+
 fn open(folder: &Path) -> Result<Open, Box<dyn Error>> {
     std::fs::create_dir_all(folder)?;
     Ok(Open {
@@ -178,6 +253,7 @@ fn open(folder: &Path) -> Result<Open, Box<dyn Error>> {
         session: None,
         writing: None,
         shown: None,
+        exam: None,
     })
 }
 
@@ -208,6 +284,14 @@ fn main() -> tauri::Result<()> {
             claim_character,
             grade_writing,
             record_writing,
+            exam_home,
+            start_exam,
+            open_exam,
+            count_exam_time,
+            save_exam_answer,
+            finish_exam,
+            exam_report,
+            discard_exam,
         ])
         .run(tauri::generate_context!())
 }
