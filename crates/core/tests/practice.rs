@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{Days, NaiveDate};
 use fastrand::Rng;
+use practice_core::progress::Deck;
 use practice_core::session::{Card, Session};
 use practice_core::settings::{self, Settings};
 use practice_core::words::Word;
@@ -93,7 +94,7 @@ fn a_card_can_only_be_answered_once() {
     session.know(&conn, &word.hanzi, day(1)).unwrap();
     let again = session.know(&conn, &word.hanzi, day(1));
     assert!(matches!(again, Err(Error::Invalid(_))));
-    assert_eq!(words::all_progress(&conn).unwrap()[&word.hanzi].level, 4);
+    assert_eq!(Deck::Words.all(&conn).unwrap()[&word.hanzi].level, 4);
 }
 
 #[test]
@@ -195,10 +196,10 @@ fn progress_survives_a_content_update() {
              DELETE FROM points;",
         )
         .unwrap();
-        words::all_progress(&conn).unwrap()
+        Deck::Words.all(&conn).unwrap()
     };
     let conn = db::open(&path).unwrap();
-    assert_eq!(words::all_progress(&conn).unwrap(), before);
+    assert_eq!(Deck::Words.all(&conn).unwrap(), before);
     assert_eq!(before.len(), 10);
     assert!(
         words::all(&conn)
@@ -254,7 +255,7 @@ fn lesson_checks_are_graded_and_counted() {
 fn moving_the_exam_moves_the_reviews() {
     let conn = db::open_in_memory().unwrap();
     let p = practice_core::schedule::Progress::known(day(1));
-    words::save_progress(&conn, "你", &p).unwrap();
+    Deck::Words.save(&conn, "你", &p).unwrap();
     let due = |exam| words::search(&conn, "你", exam, day(1)).unwrap()[0].due;
     assert_eq!(due(None), Some(day(6)));
     assert_eq!(due(Some(day(4))), Some(day(3)));

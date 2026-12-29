@@ -1,12 +1,10 @@
 //! The word list and each word's progress.
 
-use std::collections::HashMap;
-
 use chrono::NaiveDate;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::Connection;
 use serde::Serialize;
 
-use crate::schedule::Progress;
+use crate::progress::Deck;
 use crate::{Result, pinyin};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -48,7 +46,7 @@ pub fn search(
     exam: Option<NaiveDate>,
     today: NaiveDate,
 ) -> Result<Vec<ListedWord>> {
-    let progress = all_progress(conn)?;
+    let progress = Deck::Words.all(conn)?;
     let text = text.trim();
     let english = text.to_lowercase();
     let py = pinyin::query(text);
@@ -70,64 +68,4 @@ pub fn search(
             }
         })
         .collect())
-}
-
-fn read_progress(r: &Row) -> rusqlite::Result<(String, Progress)> {
-    Ok((
-        r.get(0)?,
-        Progress {
-            level: r.get(1)?,
-            reviewed_on: date(r, 2)?.unwrap_or_default(),
-            raised_on: date(r, 3)?,
-            introduced_on: date(r, 4)?,
-            pending: r.get(5)?,
-        },
-    ))
-}
-
-fn date(r: &Row, column: usize) -> rusqlite::Result<Option<NaiveDate>> {
-    let text: Option<String> = r.get(column)?;
-    text.map(|t| {
-        t.parse().map_err(|e| {
-            rusqlite::Error::FromSqlConversionFailure(
-                column,
-                rusqlite::types::Type::Text,
-                Box::new(e),
-            )
-        })
-    })
-    .transpose()
-}
-
-const PROGRESS: &str =
-    "SELECT hanzi, level, reviewed_on, raised_on, introduced_on, pending FROM word_progress";
-
-pub fn progress(conn: &Connection, hanzi: &str) -> Result<Option<Progress>> {
-    let sql = format!("{PROGRESS} WHERE hanzi = ?1");
-    let row = conn.query_row(&sql, [hanzi], read_progress).optional()?;
-    Ok(row.map(|(_, p)| p))
-}
-
-/// Progress by word, for every word that was shown at least once.
-pub fn all_progress(conn: &Connection) -> Result<HashMap<String, Progress>> {
-    let mut q = conn.prepare(PROGRESS)?;
-    let rows = q.query_map([], read_progress)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-pub fn save_progress(conn: &Connection, hanzi: &str, p: &Progress) -> Result<()> {
-    conn.execute(
-        "INSERT OR REPLACE INTO word_progress
-             (hanzi, level, reviewed_on, raised_on, introduced_on, pending)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![
-            hanzi,
-            p.level,
-            p.reviewed_on.to_string(),
-            p.raised_on.map(|d| d.to_string()),
-            p.introduced_on.map(|d| d.to_string()),
-            p.pending
-        ],
-    )?;
-    Ok(())
 }

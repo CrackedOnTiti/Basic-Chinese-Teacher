@@ -6,6 +6,7 @@ pub mod error;
 pub mod lessons;
 pub mod overview;
 pub mod pinyin;
+pub mod progress;
 pub mod schedule;
 pub mod session;
 pub mod settings;

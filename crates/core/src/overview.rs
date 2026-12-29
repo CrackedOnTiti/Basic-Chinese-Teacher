@@ -4,6 +4,7 @@ use chrono::NaiveDate;
 use rusqlite::Connection;
 use serde::Serialize;
 
+use crate::progress::Deck;
 use crate::schedule::{SOLID, new_words_left};
 use crate::{Result, lessons, settings, words};
 
@@ -25,7 +26,7 @@ pub struct Overview {
 pub fn get(conn: &Connection, today: NaiveDate) -> Result<Overview> {
     let settings = settings::get(conn)?;
     let exam = settings.exam_date;
-    let progress = words::all_progress(conn)?;
+    let progress = Deck::Words.all(conn)?;
     let words: Vec<_> = words::all(conn)?
         .into_iter()
         .map(|w| {

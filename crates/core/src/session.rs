@@ -7,6 +7,7 @@ use fastrand::Rng;
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
+use crate::progress::Deck;
 use crate::schedule::{Progress, new_words_left};
 use crate::words::{self, Word};
 use crate::{Error, Result, pinyin, settings};
@@ -106,7 +107,7 @@ pub struct Session {
 impl Session {
     pub fn start(conn: &Connection, today: NaiveDate, mut rng: Rng) -> Result<Session> {
         let words = words::all(conn)?;
-        let progress = words::all_progress(conn)?;
+        let progress = Deck::Words.all(conn)?;
         let settings = settings::get(conn)?;
 
         let mut reviews = Vec::new();
@@ -178,7 +179,7 @@ impl Session {
     /// The learner has read a new word: ask about it a few cards later.
     pub fn learn(&mut self, conn: &Connection, hanzi: &str, today: NaiveDate) -> Result<()> {
         self.expect(hanzi, true)?;
-        words::save_progress(conn, hanzi, &Progress::introduced(today))?;
+        Deck::Words.save(conn, hanzi, &Progress::introduced(today))?;
         if let Some(mut item) = self.queue.pop_front() {
             item.new = false;
             self.requeue(item, RETRY_AFTER);
@@ -189,7 +190,7 @@ impl Session {
     /// "I already know this" on a new word.
     pub fn know(&mut self, conn: &Connection, hanzi: &str, today: NaiveDate) -> Result<()> {
         self.expect(hanzi, true)?;
-        words::save_progress(conn, hanzi, &Progress::known(today))?;
+        Deck::Words.save(conn, hanzi, &Progress::known(today))?;
         self.queue.pop_front();
         Ok(())
     }
@@ -206,10 +207,11 @@ impl Session {
         let right = choice == Some(hanzi);
         let last_question = self.queue[0].modes.len() == 1;
         if !right || last_question {
-            let mut progress =
-                words::progress(conn, hanzi)?.unwrap_or_else(|| Progress::introduced(today));
+            let mut progress = Deck::Words
+                .get(conn, hanzi)?
+                .unwrap_or_else(|| Progress::introduced(today));
             progress.answer(right, today);
-            words::save_progress(conn, hanzi, &progress)?;
+            Deck::Words.save(conn, hanzi, &progress)?;
         }
         let feedback = Feedback {
             right,
