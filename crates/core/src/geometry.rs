@@ -124,3 +124,35 @@ impl Line {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(points: &[Point]) -> Line {
+        Line::new(points).unwrap()
+    }
+
+    #[test]
+    fn a_fast_line_with_two_points_equals_a_slow_one() {
+        let slow: Vec<Point> = (0..=100).map(|i| (f64::from(i) * 5.0, 300.0)).collect();
+        let gap = line(&[(0.0, 300.0), (500.0, 300.0)]).gap(&line(&slow));
+        assert!(gap.place < 1.0 && gap.shape < 0.01 && !gap.backwards);
+    }
+
+    #[test]
+    fn direction_is_noticed_on_long_strokes_only() {
+        let long = line(&[(0.0, 0.0), (400.0, 0.0)]);
+        assert!(line(&[(400.0, 0.0), (0.0, 0.0)]).gap(&long).backwards);
+        let dot = line(&[(0.0, 0.0), (80.0, -60.0)]);
+        assert!(!line(&[(80.0, -60.0), (0.0, 0.0)]).gap(&dot).backwards);
+    }
+
+    #[test]
+    fn a_tap_is_a_line_too() {
+        let tap = line(&[(10.0, 10.0)]);
+        assert_eq!((tap.points.len(), tap.length), (SAMPLES, 0.0));
+        assert!(Line::new(&[]).is_none());
+        assert!(Line::new(&[(f64::NAN, 1.0)]).is_none());
+    }
+}
