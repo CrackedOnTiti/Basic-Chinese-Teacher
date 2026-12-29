@@ -118,3 +118,95 @@ fn a_miss_is_traced_again_then_asked_from_memory() {
     let card = session.card(&conn).unwrap().unwrap();
     assert_eq!((card.char.as_str(), card.step), ("我", Step::Trace));
 }
+
+#[test]
+fn the_learner_has_the_last_word() {
+    let conn = open();
+    Deck::Writing
+        .save(&conn, "我", &Progress::known(day(1)))
+        .unwrap();
+    let mut session = start(&conn, day(6));
+    assert!(session.record(&conn, true, day(6)).is_err(), "not graded");
+    session.grade(&conn, &[Drawing::default()]).unwrap();
+    session.record(&conn, true, day(6)).unwrap();
+    assert_eq!(Deck::Writing.get(&conn, "我").unwrap().unwrap().level, 5);
+    assert!(session.record(&conn, true, day(6)).is_err(), "only once");
+}
+
+#[test]
+fn a_known_character_has_to_be_shown_once() {
+    let conn = open();
+    let mut rng = Rng::with_seed(3);
+    let mut session = start(&conn, day(1));
+    session.claim().unwrap();
+    assert!(session.claim().is_err());
+    let card = session.card(&conn).unwrap().unwrap();
+    assert_eq!((card.char.as_str(), card.step), ("我", Step::Memory));
+    assert!(write_well(&conn, &mut session, day(1), &mut rng));
+    assert_eq!(Deck::Writing.get(&conn, "我").unwrap().unwrap().level, 4);
+    assert_eq!(overview::get(&conn, day(1)).unwrap().writing.new, 10);
+}
+
+#[test]
+fn a_wrong_neighbour_in_a_word_comes_back_too() {
+    let conn = open();
+    for c in ["我", "们"] {
+        Deck::Writing
+            .save(&conn, c, &Progress::known(day(1)))
+            .unwrap();
+    }
+    let mut rng = Rng::with_seed(3);
+    let mut session = start(&conn, day(6));
+    let card = session.card(&conn).unwrap().unwrap();
+    // Which of the two comes first depends on the shuffle.
+    let (own, other) = if card.char == "我" {
+        ("我", "们")
+    } else {
+        ("们", "我")
+    };
+    assert_eq!((card.step, card.cue.word.as_str()), (Step::Word, "我们"));
+    let drawings = ["我", "们"].map(|c| match c == own {
+        true => draw(&conn, c, &mut rng),
+        false => Drawing::default(),
+    });
+    session.grade(&conn, &drawings).unwrap();
+    session.record(&conn, false, day(6)).unwrap();
+    let level = |c| Deck::Writing.get(&conn, c).unwrap().unwrap().level;
+    assert_eq!((level(own), level(other)), (5, 0));
+}
+
+#[test]
+fn bad_drawings_are_refused() {
+    let conn = open();
+    let mut session = start(&conn, day(1));
+    assert!(session.grade(&conn, &[]).is_err());
+    let huge = Drawing(vec![vec![(1.0, 1.0); 30_000]]);
+    assert!(session.grade(&conn, &[huge]).is_err());
+    let empty = Drawing(vec![vec![]]);
+    assert!(session.grade(&conn, &[empty]).is_err());
+}
+
+#[test]
+fn time_estimates_follow_the_learner() {
+    let conn = open();
+    let o = overview::get(&conn, day(1)).unwrap();
+    assert_eq!((o.words.minutes, o.writing.minutes), (14, 12));
+    for _ in 0..200 {
+        pace::record(&conn, Deck::Writing, 40.0).unwrap();
+        pace::record(&conn, Deck::Writing, 4000.0).unwrap();
+        pace::record(&conn, Deck::Writing, f64::NAN).unwrap();
+    }
+    let o = overview::get(&conn, day(1)).unwrap();
+    assert_eq!((o.words.minutes, o.writing.minutes), (14, 23));
+}
+
+#[test]
+fn settings_from_an_older_version_still_load() {
+    let conn = open();
+    let old = r#"{"examDate":"2027-01-12","wordsPerDay":15,"showPinyin":false,"theme":"dark"}"#;
+    conn.execute("UPDATE settings SET value = ?1 WHERE key = 'user'", [old])
+        .unwrap();
+    let s = settings::get(&conn).unwrap();
+    assert_eq!((s.words_per_day, s.characters_per_day), (15, 10));
+    assert_eq!(s.exam_date, Some(day(12)));
+}
