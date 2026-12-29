@@ -52,10 +52,14 @@ fn eleven_days_are_enough_to_make_every_word_solid() {
     for d in 1..=11 {
         finish(&conn, day(d));
         let o = overview::get(&conn, day(d)).unwrap();
-        assert_eq!((o.reviews, o.new_words), (0, 0), "day {d} is not finished");
+        assert_eq!(
+            (o.words.reviews, o.words.new),
+            (0, 0),
+            "day {d} is not finished"
+        );
     }
     let o = overview::get(&conn, day(11)).unwrap();
-    assert_eq!(o.solid, o.words.len());
+    assert_eq!(o.words.solid, o.words.levels.len());
 }
 
 #[test]
@@ -106,7 +110,7 @@ fn an_interrupted_session_keeps_its_place() {
     };
     session.learn(&conn, &word.hanzi, day(1)).unwrap();
     let o = overview::get(&conn, day(1)).unwrap();
-    assert_eq!((o.reviews, o.new_words), (1, 9));
+    assert_eq!((o.words.reviews, o.words.new), (1, 9));
 }
 
 /// Asks every word in every mode many times and looks for a second right option.
