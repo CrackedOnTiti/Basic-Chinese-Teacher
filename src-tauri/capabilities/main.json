@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "The window only calls the commands of this app",
+  "windows": ["main"],
+  "permissions": []
+}
