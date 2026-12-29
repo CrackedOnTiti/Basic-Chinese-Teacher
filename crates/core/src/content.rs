@@ -93,6 +93,8 @@ pub struct Sentence {
     pub pinyin: Vec<String>,
     pub meaning: String,
     pub also_accepted: Vec<String>,
+    /// The lesson point to read again, or a whole lesson such as `l8`.
+    pub point: String,
 }
 
 /// An example for a word that no lesson or sentence shows well.
