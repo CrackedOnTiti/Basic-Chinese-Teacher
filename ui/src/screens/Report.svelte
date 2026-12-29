@@ -82,3 +82,47 @@
     {isMock ? "Start another mock" : "Practise again"}
   </button>
 {/if}
+
+<style>
+  h1 {
+    margin-top: 0.5rem;
+    font-size: 2.4rem;
+  }
+  table {
+    width: 100%;
+    margin-top: 1.25rem;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--rule);
+    font-weight: 400;
+    text-align: left;
+  }
+  td:last-child {
+    width: 6rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar {
+    width: 45%;
+  }
+  .bar span {
+    display: block;
+    height: 0.6rem;
+    background: var(--red);
+  }
+  section {
+    margin: 2.5rem 0;
+  }
+  .misses {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+    gap: 1.5rem;
+    margin-top: 1rem;
+  }
+  .perfect {
+    margin: 2rem 0;
+  }
+</style>
