@@ -82,6 +82,120 @@ pub struct Checked {
     pub squares: Vec<Square>,
 }
 
+struct Item {
+    char: String,
+    new: bool,
+    /// Marked as already known, to be shown once from memory.
+    claimed: bool,
+    steps: VecDeque<Step>,
+    cue: Cue,
+}
+
+pub struct Session {
+    queue: VecDeque<Item>,
+    /// Characters that the grader found wrong on the current card. None until it is graded.
+    graded: Option<Vec<String>>,
+}
+
+impl Session {
+    pub fn start(conn: &Connection, today: NaiveDate, mut rng: Rng) -> Result<Session> {
+        let settings = settings::get(conn)?;
+        let progress = Deck::Writing.all(conn)?;
+        let (mut reviews, mut unseen) = (VecDeque::new(), Vec::new());
+        for char in all(conn)? {
+            match progress.get(&char) {
+                None => unseen.push(char),
+                Some(p) if p.is_due(settings.exam_date, today) => {
+                    reviews.push_back(review(conn, char, p, &progress, &mut rng)?);
+                }
+                Some(_) => {}
+            }
+        }
+        rng.shuffle(reviews.make_contiguous());
+        let started = |p: &&Progress| p.introduced_on == Some(today);
+        let introduced = progress.values().filter(started).count();
+        unseen.truncate(new_characters_left(
+            unseen.len(),
+            introduced,
+            settings.exam_date,
+            settings.characters_per_day,
+            today,
+        ));
+        for char in unseen {
+            reviews.push_back(Item {
+                new: true,
+                claimed: false,
+                steps: [Step::Trace, Step::Memory, Step::Memory].into(),
+                cue: main_cue(conn, &char)?,
+                char,
+            });
+        }
+        Ok(Session {
+            queue: reviews,
+            graded: None,
+        })
+    }
+
+    /// The card to show now, or None when the session is over.
+    pub fn card(&self, conn: &Connection) -> Result<Option<Card>> {
+        let Some(item) = self.queue.front() else {
+            return Ok(None);
+        };
+        let step = item.steps[0];
+        Ok(Some(Card {
+            glyph: match step {
+                Step::Trace => Some(glyph(conn, &item.char)?),
+                Step::Memory | Step::Word => None,
+            },
+            squares: item.targets().len(),
+            char: item.char.clone(),
+            step,
+            cue: item.cue.clone(),
+            new: item.new,
+            left: self.queue.len(),
+        }))
+    }
+
+    /// "I can write this": skips the tracing, but it still has to be shown once.
+    pub fn claim(&mut self) -> Result<()> {
+        match self.queue.front_mut() {
+            Some(item) if item.new && item.steps[0] == Step::Trace => {
+                item.claimed = true;
+                item.steps = [Step::Memory].into();
+                self.graded = None;
+                Ok(())
+            }
+            _ => Err(Error::Invalid("This is not a new character.".into())),
+        }
+    }
+
+    fn requeue(&mut self, item: Item, after: usize) {
+        self.queue.insert(after.min(self.queue.len()), item);
+    }
+}
+
+impl Item {
+    /// The characters to write, one for each square.
+    fn targets(&self) -> Vec<String> {
+        match self.steps[0] {
+            Step::Word => self.cue.word.chars().map(String::from).collect(),
+            Step::Trace | Step::Memory => vec![self.char.clone()],
+        }
+    }
+}
+
+fn no_card() -> Error {
+    Error::Invalid("There is no graded character to save.".into())
+}
+
+fn answer(conn: &Connection, char: &str, right: bool, today: NaiveDate) -> Result<()> {
+    let mut progress = Deck::Writing
+        .get(conn, char)?
+        .unwrap_or_else(|| Progress::introduced(today));
+    progress.answer(right, today);
+    Deck::Writing.save(conn, char, &progress)
+}
+
 /// Every character, in the order to learn them.
 pub fn all(conn: &Connection) -> Result<Vec<String>> {
     let mut q = conn.prepare("SELECT char FROM characters ORDER BY pos")?;
@@ -105,6 +219,36 @@ fn cues(conn: &Connection, char: &str) -> Result<Vec<Cue>> {
 fn main_cue(conn: &Connection, char: &str) -> Result<Cue> {
     let first = cues(conn, char)?.into_iter().next();
     first.ok_or_else(|| Error::Invalid(format!("There is no word for {char}.")))
+}
+
+/// Solid characters are written inside a word, once every character of it was started.
+fn review(
+    conn: &Connection,
+    char: String,
+    own: &Progress,
+    progress: &HashMap<String, Progress>,
+    rng: &mut Rng,
+) -> Result<Item> {
+    let words: Vec<Cue> = cues(conn, &char)?
+        .into_iter()
+        .filter(|c| {
+            c.word != char
+                && c.word
+                    .chars()
+                    .all(|c| progress.contains_key(&c.to_string()))
+        })
+        .collect();
+    let (step, cue) = match rng.choice(words) {
+        Some(cue) if own.level >= SOLID => (Step::Word, cue),
+        _ => (Step::Memory, main_cue(conn, &char)?),
+    };
+    Ok(Item {
+        char,
+        new: false,
+        claimed: false,
+        steps: [step].into(),
+        cue,
+    })
 }
 
 pub fn glyph(conn: &Connection, char: &str) -> Result<Glyph> {
