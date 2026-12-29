@@ -3,6 +3,7 @@ import { api, type Settings } from "./api";
 export type Screen =
   | { name: "today" }
   | { name: "session" }
+  | { name: "writing" }
   | { name: "lessons" }
   | { name: "lesson"; lesson: number }
   | { name: "words" }

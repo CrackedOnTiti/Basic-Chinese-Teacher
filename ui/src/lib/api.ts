@@ -5,6 +5,7 @@ export type Theme = "system" | "light" | "dark";
 export interface Settings {
   examDate: string | null;
   wordsPerDay: number;
+  charactersPerDay: number;
   showPinyin: boolean;
   theme: Theme;
 }
@@ -58,13 +59,23 @@ export interface ListedWord extends Word {
   due: string | null;
 }
 
+/** Everything in learning order with its level, null when not seen yet. */
+export type Levels = [item: string, level: number | null][];
+
+export interface Daily {
+  reviews: number;
+  new: number;
+  minutes: number;
+  solid: number;
+  levels: Levels;
+}
+
 export interface Overview {
   examDate: string | null;
   daysLeft: number | null;
-  reviews: number;
-  newWords: number;
-  solid: number;
-  words: [hanzi: string, level: number | null][];
+  words: Daily;
+  writing: Daily;
+  charactersByExam: number | null;
   nextLesson: LessonSummary | null;
 }
 
@@ -92,6 +103,43 @@ export interface Feedback {
   example: Example | null;
 }
 
+/** x and y in a square 1024 wide, y going down. */
+export type Point = [x: number, y: number];
+export type Drawing = Point[][];
+
+export interface Glyph {
+  char: string;
+  /** SVG paths and middle lines, y going up from a baseline at 900. */
+  strokes: string[];
+  medians: Point[][];
+}
+
+export interface WritingCard {
+  char: string;
+  step: "trace" | "memory" | "word";
+  cue: { word: string; pinyin: string; meaning: string };
+  new: boolean;
+  glyph: Glyph | null;
+  squares: number;
+  left: number;
+}
+
+export type Mark =
+  | { kind: "good" | "backwards" | "outOfOrder" | "split" | "wrong"; stroke: number }
+  | { kind: "joined"; from: number; to: number }
+  | { kind: "extra" | "slip" };
+
+export interface Square {
+  glyph: Glyph;
+  verdict: { right: boolean; marks: Mark[]; missing: number[] };
+  readsAs: string | null;
+}
+
+export interface Checked {
+  right: boolean;
+  squares: Square[];
+}
+
 export const api = {
   overview: () => invoke<Overview>("get_overview"),
   settings: () => invoke<Settings>("get_settings"),
@@ -107,4 +155,9 @@ export const api = {
   know: (hanzi: string) => invoke<void>("know_word", { hanzi }),
   answer: (hanzi: string, choice: string | null) =>
     invoke<Feedback>("answer_word", { hanzi, choice }),
+  startWriting: () => invoke<WritingCard | null>("start_writing"),
+  nextCharacter: () => invoke<WritingCard | null>("next_character"),
+  claim: () => invoke<void>("claim_character"),
+  grade: (drawings: Drawing[]) => invoke<Checked>("grade_writing", { drawings }),
+  record: (right: boolean) => invoke<void>("record_writing", { right }),
 };
