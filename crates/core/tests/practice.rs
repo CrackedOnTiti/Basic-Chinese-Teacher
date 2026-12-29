@@ -300,6 +300,7 @@ fn word_progress_survives_the_handwriting_migration() {
     let before = Deck::Words.all(&conn).unwrap();
     conn.execute_batch(
         "DROP TABLE characters; DROP TABLE cues; DROP TABLE writing_progress;
+         DROP TABLE paper_answers; DROP TABLE papers; DROP TABLE exam_history;
          PRAGMA user_version = 1;",
     )
     .unwrap();

@@ -91,6 +91,33 @@ const MIGRATIONS: &[&str] = &[
     -- Load the content again, for the new tables.
     DELETE FROM settings WHERE key = 'content';
 ",
+    // A paper keeps its questions and answers as JSON, so new content never changes it.
+    "
+    CREATE TABLE papers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        started_on TEXT NOT NULL,
+        finished_on TEXT,
+        seconds INTEGER NOT NULL,
+        points INTEGER,
+        parts TEXT NOT NULL
+    ) STRICT;
+    CREATE UNIQUE INDEX one_open_paper ON papers (kind) WHERE finished_on IS NULL;
+    CREATE TABLE paper_answers (
+        paper INTEGER NOT NULL REFERENCES papers (id) ON DELETE CASCADE,
+        part INTEGER NOT NULL,
+        question INTEGER NOT NULL,
+        answer TEXT NOT NULL,
+        PRIMARY KEY (paper, part, question)
+    ) STRICT;
+    CREATE TABLE exam_history (
+        section TEXT NOT NULL,
+        item TEXT NOT NULL,
+        right INTEGER NOT NULL CHECK (right IN (0, 1)),
+        paper INTEGER NOT NULL,
+        PRIMARY KEY (section, item)
+    ) STRICT;
+",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -105,6 +132,7 @@ pub fn open_in_memory() -> Result<Connection> {
 
 fn prepare(mut conn: Connection) -> Result<Connection> {
     conn.busy_timeout(Duration::from_secs(5))?;
+    conn.pragma_update(None, "foreign_keys", true)?;
     migrate(&mut conn)?;
     content::load(&mut conn)?;
     Ok(conn)
