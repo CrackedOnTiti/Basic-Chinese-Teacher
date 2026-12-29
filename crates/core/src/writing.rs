@@ -63,9 +63,22 @@ pub struct Card {
 }
 
 /// Lines in a square 1024 wide, with y going down as on screen.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Drawing(pub Vec<Vec<Point>>);
+
+impl Drawing {
+    pub fn check(&self) -> Result<()> {
+        let points: usize = self.0.iter().map(Vec::len).sum();
+        if self.0.len() > MAX_LINES || points > MAX_POINTS {
+            return Err(Error::Invalid("That is too much to be a character.".into()));
+        }
+        if self.0.iter().any(Vec::is_empty) {
+            return Err(Error::Invalid("A line has no points.".into()));
+        }
+        Ok(())
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -362,12 +375,9 @@ pub fn glyph(conn: &Connection, char: &str) -> Result<Glyph> {
     })
 }
 
-fn grade_square(conn: &Connection, char: &str, drawing: &Drawing) -> Result<Square> {
+pub fn grade_square(conn: &Connection, char: &str, drawing: &Drawing) -> Result<Square> {
     const BASELINE: f64 = 900.0;
-    let points: usize = drawing.0.iter().map(Vec::len).sum();
-    if drawing.0.len() > MAX_LINES || points > MAX_POINTS {
-        return Err(Error::Invalid("That is too much to be a character.".into()));
-    }
+    drawing.check()?;
     let glyph = glyph(conn, char)?;
     // Every line keeps its place, so the marks match what was drawn.
     let drawn: Vec<Line> = drawing
