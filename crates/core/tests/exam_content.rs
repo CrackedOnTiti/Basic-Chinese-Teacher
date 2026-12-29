@@ -56,3 +56,16 @@ fn readings_have_seven_questions_and_aligned_pinyin() {
         questions.iter().for_each(assert_three_options);
     }
 }
+
+#[test]
+fn measure_words_come_from_the_bank() {
+    let bank = ["个", "本", "瓶", "杯", "口", "位"];
+    for q in read(include_str!("../../../content/measure-words.json")) {
+        assert_eq!(text(&q["sentence"]).matches('_').count(), 1, "{q}");
+        let accepted = texts(&q["accepted"]);
+        assert!(!accepted.is_empty(), "{q}");
+        assert!(accepted.iter().all(|m| bank.contains(m)), "{q}");
+        // The first is the one to learn. A second one needs a word about it.
+        assert!(accepted.len() == 1 || !text(&q["note"]).is_empty(), "{q}");
+    }
+}
