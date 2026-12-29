@@ -8,17 +8,18 @@
   import Settings from "./screens/Settings.svelte";
   import Today from "./screens/Today.svelte";
   import Words from "./screens/Words.svelte";
+  import Writing from "./screens/Writing.svelte";
 
-  type Tab = { screen: Screen; label: string; also?: Screen["name"] };
+  type Tab = { screen: Screen; label: string; also?: Screen["name"][] };
   const tabs: Tab[] = [
-    { screen: { name: "today" }, label: "Today", also: "session" },
-    { screen: { name: "lessons" }, label: "Lessons", also: "lesson" },
+    { screen: { name: "today" }, label: "Today", also: ["session", "writing"] },
+    { screen: { name: "lessons" }, label: "Lessons", also: ["lesson"] },
     { screen: { name: "words" }, label: "Words" },
     { screen: { name: "settings" }, label: "Settings" },
   ];
 
   const isCurrent = (tab: Tab) =>
-    app.screen.name === tab.screen.name || app.screen.name === tab.also;
+    app.screen.name === tab.screen.name || tab.also?.includes(app.screen.name);
 
   onMount(async () => {
     app.settings = (await attempt(api.settings())) ?? null;
@@ -48,6 +49,8 @@
       <Today />
     {:else if app.screen.name === "session"}
       <Session />
+    {:else if app.screen.name === "writing"}
+      <Writing />
     {:else if app.screen.name === "lessons"}
       <Lessons />
     {:else if app.screen.name === "lesson"}
