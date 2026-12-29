@@ -12,7 +12,11 @@
 
 ## Checks
 
+Build the interface first, the app embeds it.
+
 ```sh
+npm --prefix ui ci
+npm --prefix ui run build
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -22,4 +26,4 @@ npm --prefix ui test
 
 ## Content
 
-A wrong answer key is worse than a missing question. Every question has one right answer or lists every accepted one. Do not paste text from textbooks or course slides.
+A wrong answer key is worse than a missing question. Every question has one right answer or lists every accepted one. Words that could both answer the same prompt go together in `content/similar.json`. After adding new characters, run `scripts/subset-font.py`. Do not paste text from textbooks or course slides.
