@@ -193,6 +193,8 @@ fn another_character_is_recognised() {
             assert_eq!(seen.map(String::as_str), Some(written));
         }
     }
+    let scribble = lines(&[vec![(300.0, 700.0), (500.0, 500.0), (700.0, 680.0)]]);
+    assert_eq!(reads_as(&scribble, find("你"), others("你")), None);
     for (c, s) in &bank {
         let drawn = lines(&HURRIED.write(&s.medians, &mut rng));
         assert_eq!(reads_as(&drawn, find(c), others(c)), None, "{c}");

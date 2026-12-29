@@ -288,10 +288,12 @@ pub fn reads_as<'a, T>(
     candidates
         .into_iter()
         .filter(|(_, other)| other.len() == strokes.len())
-        .map(|(name, other)| (distance(drawn, other), name))
-        .filter(|(d, _)| *d < limit)
+        .map(|(name, other)| (distance(drawn, other), name, other))
+        .filter(|(d, ..)| *d < limit)
         .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, name)| name)
+        // A scribble can be closest to something and still not be readable.
+        .filter(|(.., other)| grade(drawn, other).right)
+        .map(|(_, name, _)| name)
 }
 
 /// Grades drawn lines against the strokes of a character.
