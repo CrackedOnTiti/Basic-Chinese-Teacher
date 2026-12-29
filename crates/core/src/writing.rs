@@ -192,6 +192,62 @@ impl Session {
         Ok(Checked { right, squares })
     }
 
+    /// Stores the result of the graded card and moves on. The learner has the last word, so
+    /// `right` can differ from what the grader said.
+    pub fn record(&mut self, conn: &Connection, right: bool, today: NaiveDate) -> Result<()> {
+        let mut wrong = self.graded.take().ok_or_else(no_card)?;
+        let mut item = self.queue.pop_front().ok_or_else(no_card)?;
+        if right {
+            wrong.clear();
+        } else if wrong.is_empty() {
+            wrong.push(item.char.clone());
+        }
+        if item.steps[0] == Step::Trace {
+            // Tracing is only the way in: however it went, the test is from memory.
+            if Deck::Writing.get(conn, &item.char)?.is_none() {
+                Deck::Writing.save(conn, &item.char, &Progress::introduced(today))?;
+            }
+            item.steps.pop_front();
+            self.requeue(item, RECALL_AFTER);
+            return Ok(());
+        }
+        for char in wrong.iter().filter(|c| **c != item.char) {
+            self.fail_other(conn, char, today)?;
+        }
+        if wrong.contains(&item.char) {
+            answer(conn, &item.char, false, today)?;
+            item.claimed = false;
+            item.new = false;
+            item.steps = [Step::Trace, Step::Memory].into();
+            item.cue = main_cue(conn, &item.char)?;
+            self.queue.push_front(item);
+        } else if item.claimed {
+            Deck::Writing.save(conn, &item.char, &Progress::known(today))?;
+        } else if item.steps.len() > 1 {
+            item.steps.pop_front();
+            self.requeue(item, AGAIN_AFTER);
+        } else {
+            answer(conn, &item.char, true, today)?;
+        }
+        Ok(())
+    }
+
+    /// Another character of the word went wrong: it comes back today too.
+    fn fail_other(&mut self, conn: &Connection, char: &str, today: NaiveDate) -> Result<()> {
+        answer(conn, char, false, today)?;
+        if !self.queue.iter().any(|i| i.char == char) {
+            let item = Item {
+                char: char.to_string(),
+                new: false,
+                claimed: false,
+                steps: [Step::Memory].into(),
+                cue: main_cue(conn, char)?,
+            };
+            self.requeue(item, RECALL_AFTER);
+        }
+        Ok(())
+    }
+
     fn requeue(&mut self, item: Item, after: usize) {
         self.queue.insert(after.min(self.queue.len()), item);
     }
