@@ -133,3 +133,92 @@ fn read_open(conn: &Connection, id: i64) -> Result<Stored> {
     }
     Ok(stored)
 }
+
+pub fn load(conn: &Connection, id: i64) -> Result<Open> {
+    let stored = read_open(conn, id)?;
+    let parts = stored.parts.into_iter().zip(stored.answers);
+    Ok(Open {
+        id,
+        kind: stored.kind,
+        seconds_left: time_left(stored.kind, stored.seconds),
+        parts: parts
+            .map(|(p, answers)| OpenPart {
+                section: p.section,
+                bank: p.bank,
+                passage: p.passage,
+                questions: p.questions.into_iter().map(|q| q.asked).collect(),
+                answers,
+            })
+            .collect(),
+    })
+}
+
+fn time_left(kind: Kind, used: u32) -> Option<u32> {
+    (kind == Kind::Mock).then(|| TIME.saturating_sub(used))
+}
+
+pub fn save_answer(
+    conn: &Connection,
+    id: i64,
+    part: usize,
+    question: usize,
+    answer: &Answer,
+) -> Result<()> {
+    let stored = read_open(conn, id)?;
+    if time_left(stored.kind, stored.seconds) == Some(0) {
+        return Err(Error::Invalid("The time is up.".into()));
+    }
+    let unknown = || Error::Invalid("This question does not exist.".into());
+    let in_part = stored.parts.get(part).ok_or_else(unknown)?;
+    let asked = &in_part.questions.get(question).ok_or_else(unknown)?.asked;
+    check(asked, &in_part.bank, answer)?;
+    conn.execute(
+        "INSERT OR REPLACE INTO paper_answers VALUES (?1, ?2, ?3, ?4)",
+        params![
+            id,
+            part as u32,
+            question as u32,
+            serde_json::to_string(answer)?
+        ],
+    )?;
+    Ok(())
+}
+
+fn check(asked: &Asked, bank: &[String], answer: &Answer) -> Result<()> {
+    let known = |c: &String| asked.options.contains(c) || bank.contains(c);
+    let distinct: HashSet<_> = answer.order.iter().collect();
+    let words = asked.options.len();
+    let valid = answer.choice.iter().all(known)
+        && distinct.len() == answer.order.len()
+        && answer
+            .order
+            .iter()
+            .chain(answer.written.keys())
+            .all(|i| *i < words);
+    if !valid {
+        return Err(Error::Invalid(
+            "This answer does not fit the question.".into(),
+        ));
+    }
+    for (word, drawings) in &answer.written {
+        if drawings.len() > asked.options[*word].chars().count() {
+            return Err(Error::Invalid("There are too many squares.".into()));
+        }
+        drawings.iter().try_for_each(|d| d.check())?;
+    }
+    Ok(())
+}
+
+/// Adds time spent on a mock. Returns what is left, None in practice.
+pub fn add_time(conn: &Connection, id: i64, seconds: u32) -> Result<Option<u32>> {
+    let (kind, used): (String, u32) = conn
+        .query_row(
+            "UPDATE papers SET seconds = min(seconds + ?2, ?3)
+             WHERE id = ?1 AND finished_on IS NULL RETURNING kind, seconds",
+            params![id, seconds, TIME],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| Error::Invalid("This paper is already finished.".into()))?;
+    Ok(time_left(serde_json::from_str(&kind)?, used))
+}
