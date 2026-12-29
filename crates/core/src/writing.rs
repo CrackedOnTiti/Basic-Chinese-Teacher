@@ -122,3 +122,47 @@ pub fn glyph(conn: &Connection, char: &str) -> Result<Glyph> {
         medians: serde_json::from_str(&medians)?,
     })
 }
+
+fn grade_square(conn: &Connection, char: &str, drawing: &Drawing) -> Result<Square> {
+    const BASELINE: f64 = 900.0;
+    let points: usize = drawing.0.iter().map(Vec::len).sum();
+    if drawing.0.len() > MAX_LINES || points > MAX_POINTS {
+        return Err(Error::Invalid("That is too much to be a character.".into()));
+    }
+    let glyph = glyph(conn, char)?;
+    // Every line keeps its place, so the marks match what was drawn.
+    let drawn: Vec<Line> = drawing
+        .0
+        .iter()
+        .map(|line| {
+            let up: Vec<Point> = line.iter().map(|p| (p.0, BASELINE - p.1)).collect();
+            Line::new(&up).ok_or_else(|| Error::Invalid("A line has no points.".into()))
+        })
+        .collect::<Result<_>>()?;
+    let strokes = grading::lines(&glyph.medians);
+    let mut verdict = grading::grade(&drawn, &strokes);
+    let others = same_count(conn, char, strokes.len())?;
+    let candidates = others.iter().map(|(name, lines)| (name, lines.as_slice()));
+    let reads_as = grading::reads_as(&drawn, &strokes, candidates).cloned();
+    verdict.right &= reads_as.is_none();
+    Ok(Square {
+        glyph,
+        verdict,
+        reads_as,
+    })
+}
+
+/// The other characters with as many strokes.
+fn same_count(conn: &Connection, char: &str, strokes: usize) -> Result<Vec<(String, Vec<Line>)>> {
+    let mut q = conn
+        .prepare("SELECT char, medians FROM characters WHERE stroke_count = ?1 AND char <> ?2")?;
+    let rows = q.query_map((strokes as u32, char), |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })?;
+    rows.map(|row| {
+        let (char, medians) = row?;
+        let medians: Vec<Vec<Point>> = serde_json::from_str(&medians)?;
+        Ok((char, grading::lines(&medians)))
+    })
+    .collect()
+}
