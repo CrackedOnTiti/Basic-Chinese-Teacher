@@ -14,7 +14,7 @@ content/       lessons, words, questions and stroke data, loaded into SQLite at 
 - SQLite through `rusqlite` with the bundled feature, versioned migrations. The database lives in the XDG data folder.
 - Content and progress are separate tables, so a content update never touches progress. Match on stable ids: characters for words, the `id` field for grammar points. Give the questions ids when importing.
 - Fonts are bundled. Subset the Chinese font to what `content/` uses.
-- Handwriting uses `hanzi-writer` with `content/strokes.json`, no network.
+- Handwriting is drawn and graded by the app itself with `content/strokes.json`, no network. `hanzi-writer` corrects each stroke as it is drawn, which gives the character away.
 - Light and dark. Look: Chinese character practice paper, red on white, one large character in its grid as the main picture.
 
 ## Order of work
@@ -33,18 +33,23 @@ A day starts at 4 in the morning, so a late session counts for the evening befor
 
 Scheduling: levels 0 to 5, next review after 0, 1, 2, 3, 5 and 7 days. A right answer moves up at most one level a day. A wrong answer drops to 0 and comes back a few cards later. "I already know this" sets level 4. A word is solid from level 3. With an exam date set, nothing is scheduled after the day before, and new words per day are the ones left divided by the days left minus three. The next review is computed from the last answer, so moving the exam date moves every review.
 
-### 2. Handwriting
+### 2. Handwriting (done)
 
-Four levels for each character, up after a clean pass and down after a fail:
+A daily session of its own, next to the words, with its own schedule and the same levels. Writing from memory is the goal, tracing is only the way in.
 
-1. Watch the stroke order, then trace over the outline.
-2. Outline hidden, hint after two wrong strokes.
-3. From pinyin and meaning, no hint.
-4. Inside a whole word or sentence, one grid square per character.
+- A new character is traced once over its outline, next to the stroke order. Three cards later it is written from its pinyin and meaning on an empty square, and once more later on.
+- Reviews are always from memory. From level 3 the character is asked inside a whole word when every character of the word was started, one square each. A right word counts for all its characters.
+- After a mistake: trace once more, then from memory again a few cards later.
+- "I can already write this" skips the tracing, but it has to be written once from memory.
+- 10 new characters a day by default, in the order of `content/characters.json`: characters used in the sentences first, then by lesson. None on the last two days before the exam, or on the day itself.
+- The first screen shows a time for words and for writing. It follows the learner's own pace.
+- Mouse, touchscreen and pen, through pointer events. The page never scrolls while drawing.
 
-- Follow the order in `content/characters.json`: characters used in the sentences first, then by lesson.
-- Its schedule is separate from word recognition.
-- Works with a mouse, a touchscreen and a pen tablet, through pointer events. Large drawing area. The page never scrolls while drawing.
+Grading looks at the whole character after it is written, never at a stroke on its own. The drawing is moved and scaled onto the model, each line is paired with a stroke, and what is left is compared.
+
+- Wrong: a stroke missing, too many, turned, far too short, or in the wrong place, or a character that reads as another one.
+- Pointed out but still right: wrong order, wrong direction, two strokes joined, one stroke in two parts. None of these show on paper.
+- The learner has the last word and can count any result as right or wrong.
 
 ### 3. Exam practice
 
@@ -84,5 +89,6 @@ More lessons past beginner level, audio, more questions, Windows and macOS build
 
 - Content: every character in `words.json` and `sentences.json` has stroke data, pinyin count matches character count in lessons and readings, no wrong option equals a right one, no duplicate options.
 - Scheduling: every rule above.
+- Grading: hurried and clumsy writing of every character passes, and a missing, extra, turned or shrunk stroke does not.
 - Papers: a perfect mock scores 100 and an empty one 0, many random papers have no ambiguous pinyin.
 - Migrations: progress survives a content update.
