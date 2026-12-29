@@ -123,6 +123,137 @@ impl Drawer<'_> {
         options
     }
 
+    fn pinyin(&mut self) -> Result<Part> {
+        let mut similar = HashSet::new();
+        for group in content::similar()? {
+            for a in &group.words {
+                similar.extend(group.words.iter().map(|b| (a.clone(), b.clone())));
+            }
+        }
+        // 他 and 她, or 好 and 号, can't both stand in one matching exercise.
+        let clash = |a: &Word, b: &Word| {
+            joined(&a.pinyin) == joined(&b.pinyin)
+                || similar.contains(&(a.hanzi.clone(), b.hanzi.clone()))
+        };
+        let words = self.words.clone();
+        let mut picked: Vec<Word> = Vec::new();
+        for w in self.ranked(Section::Pinyin, words, |w| w.hanzi.clone()) {
+            if picked.len() < Section::Pinyin.size().0 && !picked.iter().any(|p| clash(p, &w)) {
+                picked.push(w);
+            }
+        }
+        self.used.extend(picked.iter().map(|w| w.hanzi.clone()));
+        self.rng.shuffle(&mut picked);
+        let mut bank: Vec<String> = picked.iter().map(|w| w.pinyin.clone()).collect();
+        self.rng.shuffle(&mut bank);
+        let questions = picked.iter().map(|w| Question {
+            asked: Asked {
+                prompt: w.hanzi.clone(),
+                hint: String::new(),
+                options: Vec::new(),
+            },
+            key: self.word_key(w, &w.pinyin),
+        });
+        Ok(Part {
+            section: Section::Pinyin,
+            questions: questions.collect(),
+            bank,
+            passage: None,
+        })
+    }
+
+    fn characters(&mut self) -> Result<Part> {
+        let groups = content::lookalikes()?;
+        let readings = self.readings(groups.iter().flatten());
+        let clash = |a: &str, b: &str| {
+            let of = |c| readings.get(c).into_iter().flatten();
+            a == b || of(a).any(|x| of(b).any(|y| same_sound(x, y)))
+        };
+        let words: Vec<Word> = self
+            .words
+            .iter()
+            .filter(|w| {
+                let chars: Vec<char> = w.hanzi.chars().collect();
+                let distinct = chars.iter().collect::<HashSet<_>>().len();
+                // 爸爸 with one blank gives the answer away.
+                chars.len() > 1
+                    && distinct == chars.len()
+                    && !self.used.iter().any(|u| u.contains(&w.hanzi))
+            })
+            .cloned()
+            .collect();
+        let mut picked: Vec<(Word, String)> = Vec::new();
+        for w in self.ranked(Section::Characters, words, |w| w.hanzi.clone()) {
+            if picked.len() == Section::Characters.size().0 {
+                break;
+            }
+            let mut chars: Vec<String> = w.hanzi.chars().map(String::from).collect();
+            self.rng.shuffle(&mut chars);
+            let free = |c: &String| !picked.iter().any(|(_, p)| clash(p, c));
+            if let Some(blank) = chars.into_iter().find(free) {
+                picked.push((w, blank));
+            }
+        }
+        self.used
+            .extend(picked.iter().map(|(w, _)| w.hanzi.clone()));
+        let mut bank: Vec<String> = picked.iter().map(|(_, c)| c.clone()).collect();
+        // Decoys look like an answer, but never sound like one.
+        let mut decoys: Vec<(bool, String)> = groups
+            .iter()
+            .flat_map(|g| {
+                let alike = g.iter().any(|l| bank.contains(&l.char));
+                g.iter().map(move |l| (!alike, l.char.clone()))
+            })
+            .collect();
+        self.rng.shuffle(&mut decoys);
+        decoys.sort_by_key(|(other, _)| *other);
+        for (_, decoy) in decoys {
+            if bank.len() < picked.len() + DECOYS && !bank.iter().any(|b| clash(b, &decoy)) {
+                bank.push(decoy);
+            }
+        }
+        self.rng.shuffle(&mut bank);
+        self.rng.shuffle(&mut picked);
+        let questions = picked.iter().map(|(w, blank)| Question {
+            asked: Asked {
+                prompt: w.hanzi.replace(blank, "_"),
+                hint: w.pinyin.clone(),
+                options: Vec::new(),
+            },
+            key: self.word_key(w, blank),
+        });
+        Ok(Part {
+            section: Section::Characters,
+            questions: questions.collect(),
+            bank,
+            passage: None,
+        })
+    }
+
+    /// Every way each character is read in the word list and the look-alikes.
+    fn readings<'l>(
+        &self,
+        lookalikes: impl Iterator<Item = &'l content::Lookalike>,
+    ) -> HashMap<String, HashSet<String>> {
+        let mut out: HashMap<String, HashSet<String>> = HashMap::new();
+        let mut add = |c: String, reading: String| {
+            out.entry(c).or_default().insert(reading);
+        };
+        for w in &self.words {
+            for (c, s) in w
+                .hanzi
+                .chars()
+                .zip(syllables(&w.hanzi, &w.pinyin).unwrap_or_default())
+            {
+                add(c.to_string(), s);
+            }
+        }
+        for l in lookalikes {
+            add(l.char.clone(), l.pinyin.clone());
+        }
+        out
+    }
+
 }
 
 fn reading_id(text: &content::Reading, q: &content::ReadingQuestion) -> String {
