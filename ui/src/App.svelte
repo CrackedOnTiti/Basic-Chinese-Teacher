@@ -4,6 +4,9 @@
   import { app, attempt, go, type Screen } from "./lib/state.svelte";
   import Lesson from "./screens/Lesson.svelte";
   import Lessons from "./screens/Lessons.svelte";
+  import Exams from "./screens/Exams.svelte";
+  import Paper from "./screens/Paper.svelte";
+  import Report from "./screens/Report.svelte";
   import Session from "./screens/Session.svelte";
   import Settings from "./screens/Settings.svelte";
   import Today from "./screens/Today.svelte";
@@ -15,6 +18,7 @@
     { screen: { name: "today" }, label: "Today", also: ["session", "writing"] },
     { screen: { name: "lessons" }, label: "Lessons", also: ["lesson"] },
     { screen: { name: "words" }, label: "Words" },
+    { screen: { name: "exams" }, label: "Exam", also: ["paper", "report"] },
     { screen: { name: "settings" }, label: "Settings" },
   ];
 
@@ -57,6 +61,12 @@
       {#key app.screen.lesson}
         <Lesson {...app.screen} />
       {/key}
+    {:else if app.screen.name === "exams"}
+      <Exams />
+    {:else if app.screen.name === "paper"}
+      <Paper id={app.screen.id} />
+    {:else if app.screen.name === "report"}
+      <Report id={app.screen.id} />
     {:else if app.screen.name === "words"}
       <Words />
     {:else}

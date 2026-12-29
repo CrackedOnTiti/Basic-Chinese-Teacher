@@ -1,12 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, type Daily, type LessonSummary, type Overview } from "../lib/api";
+  import { api, type Daily, type ExamSummary, type LessonSummary, type Overview } from "../lib/api";
+  import { EXAM_TIME, clock } from "../lib/exam";
   import Grid from "../lib/Grid.svelte";
   import { attempt, go, type Screen } from "../lib/state.svelte";
   import { longDate, plural } from "../lib/text";
 
   let o = $state<Overview>();
-  onMount(async () => (o = await attempt(api.overview())));
+  let mock = $state<ExamSummary>();
+  onMount(async () => {
+    o = await attempt(api.overview());
+    mock = (await attempt(api.examHome()))?.open.find((e) => e.kind.kind === "mock");
+  });
 
   type Work = { title: string; screen: Screen; daily: Daily; done: string };
   const work = $derived<Work[]>(
@@ -79,6 +84,14 @@
         {/each}
       </ul>
 
+      {#if mock}
+        <p class="lesson">
+          <span class="soft">Mock exam not finished</span>
+          <button class="link" onclick={() => mock && go({ name: "paper", id: mock.id })}>
+            Go on, {clock(EXAM_TIME - mock.seconds)} left
+          </button>
+        </p>
+      {/if}
       {#if o.nextLesson}
         <p class="lesson">
           <span class="soft">Next lesson</span>
