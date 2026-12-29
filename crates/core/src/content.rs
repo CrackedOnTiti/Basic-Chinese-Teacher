@@ -11,6 +11,9 @@ use crate::Result;
 const WORDS: &str = include_str!("../../../content/words.json");
 const SIMILAR: &str = include_str!("../../../content/similar.json");
 const LESSONS: &str = include_str!("../../../content/lessons.json");
+const NAMES: &str = include_str!("../../../content/names.json");
+const CHARACTERS: &str = include_str!("../../../content/characters.json");
+const STROKES: &str = include_str!("../../../content/strokes.json");
 const EXAMPLES: &str = include_str!("../../../content/examples.json");
 const SENTENCES: &str = include_str!("../../../content/sentences.json");
 
@@ -102,8 +105,44 @@ pub struct WordExample {
     pub en: String,
 }
 
+/// A character to write by hand, in the order to learn them.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Character {
+    pub char: String,
+    pub lesson: u32,
+    /// How many of the practice sentences use it.
+    pub uses: u32,
+    pub strokes: usize,
+    /// Words of the course that use it.
+    pub words: Vec<String>,
+}
+
+/// Outlines as SVG paths, and the line through the middle of each stroke. Both have y going up.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Strokes {
+    pub strokes: Vec<String>,
+    pub medians: Vec<Vec<(f64, f64)>>,
+    #[serde(default)]
+    pub rad_strokes: Vec<usize>,
+}
+
 pub fn words() -> Result<Vec<Word>> {
     Ok(serde_json::from_str(WORDS)?)
+}
+
+/// Names that are not on the word list but have characters to write.
+pub fn names() -> Result<Vec<Word>> {
+    Ok(serde_json::from_str(NAMES)?)
+}
+
+pub fn characters() -> Result<Vec<Character>> {
+    Ok(serde_json::from_str(CHARACTERS)?)
+}
+
+pub fn strokes() -> Result<HashMap<String, Strokes>> {
+    Ok(serde_json::from_str(STROKES)?)
 }
 
 pub fn similar() -> Result<Vec<Similar>> {
@@ -124,7 +163,9 @@ pub fn sentences() -> Result<Vec<Sentence>> {
 
 fn fingerprint() -> String {
     let mut h = DefaultHasher::new();
-    (LOADER_VERSION, WORDS, SIMILAR, LESSONS, EXAMPLES, SENTENCES).hash(&mut h);
+    LOADER_VERSION.hash(&mut h);
+    [WORDS, SIMILAR, LESSONS, EXAMPLES, SENTENCES].hash(&mut h);
+    [NAMES, CHARACTERS, STROKES].hash(&mut h);
     format!("{:016x}", h.finish())
 }
 
@@ -146,11 +187,13 @@ pub fn load(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction()?;
     tx.execute_batch(
         "DELETE FROM words; DELETE FROM similar; DELETE FROM examples;
-         DELETE FROM lessons; DELETE FROM points;",
+         DELETE FROM lessons; DELETE FROM points;
+         DELETE FROM characters; DELETE FROM cues;",
     )?;
     load_words(&tx, &words)?;
     load_lessons(&tx, &lessons)?;
     load_examples(&tx, &words, &lessons)?;
+    load_characters(&tx, &words)?;
     tx.execute(
         "INSERT INTO settings VALUES ('content', ?1)
          ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -171,6 +214,33 @@ fn load_words(tx: &Transaction, words: &[Word]) -> Result<()> {
             for b in group.words.iter().filter(|b| *b != a) {
                 insert.execute([a, b])?;
             }
+        }
+    }
+    Ok(())
+}
+
+fn load_characters(tx: &Transaction, words: &[Word]) -> Result<()> {
+    let names = names()?;
+    let strokes = strokes()?;
+    let mut character = tx.prepare("INSERT INTO characters VALUES (?1, ?2, ?3, ?4, ?5)")?;
+    let mut cue = tx.prepare("INSERT INTO cues VALUES (?1, ?2, ?3, ?4, ?5)")?;
+    for (pos, c) in (0u32..).zip(characters()?) {
+        let Some(s) = strokes.get(&c.char) else {
+            continue;
+        };
+        let outlines = serde_json::to_string(&s.strokes)?;
+        let medians = serde_json::to_string(&s.medians)?;
+        character.execute(params![c.char, pos, c.strokes as u32, outlines, medians])?;
+
+        let mut cues: Vec<&Word> = words
+            .iter()
+            .chain(&names)
+            .filter(|w| w.hanzi.contains(&c.char))
+            .collect();
+        // The character on its own is the clearest cue.
+        cues.sort_by_key(|w| w.hanzi != c.char);
+        for (pos, w) in (0u32..).zip(cues) {
+            cue.execute(params![c.char, pos, w.hanzi, w.pinyin, w.meaning])?;
         }
     }
     Ok(())

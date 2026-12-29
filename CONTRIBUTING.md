@@ -8,7 +8,7 @@
 
 ## Commits
 
-`type(scope): lowercase summary`, for example `feat(writing): hint after two wrong strokes`. Types are feat, fix, docs, test, chore, refactor and ci. Scopes are core, db, ui, writing, lessons, exam and content. One logical change per commit. Add a short body when the reason is not obvious.
+`type(scope): lowercase summary`, for example `feat(writing): trace again after a mistake`. Types are feat, fix, docs, test, chore, refactor and ci. Scopes are core, db, ui, writing, lessons, exam and content. One logical change per commit. Add a short body when the reason is not obvious.
 
 ## Checks
 

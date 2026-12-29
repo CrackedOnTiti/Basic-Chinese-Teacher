@@ -34,6 +34,7 @@
   --red-ink: #ffffff;
   --wash: #fdf3f1;
   --good: #1f6b3a;
+  --note: #8a5a00;
   --good-wash: #edf6ef;
   color-scheme: light;
   font: 17px/1.5 "Andika", "Andika Ext", "Practice Kai", sans-serif;
@@ -53,6 +54,7 @@
     --red-ink: #1b1716;
     --wash: #271f1d;
     --good: #82c998;
+    --note: #e0b050;
     --good-wash: #1c2a20;
     color-scheme: dark;
   }
@@ -67,6 +69,7 @@
   --red-ink: #1b1716;
   --wash: #271f1d;
   --good: #82c998;
+  --note: #e0b050;
   --good-wash: #1c2a20;
   color-scheme: dark;
 }

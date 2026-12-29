@@ -11,7 +11,8 @@ use rusqlite::Connection;
 use crate::{Error, Result, content};
 
 /// One entry per schema version. Never edit a released entry, add a new one.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 
     CREATE TABLE words (
@@ -59,7 +60,38 @@ const MIGRATIONS: &[&str] = &["
         right INTEGER NOT NULL CHECK (right IN (0, 1)),
         answered_on TEXT NOT NULL
     ) STRICT;
-"];
+",
+    "
+    CREATE TABLE characters (
+        char TEXT PRIMARY KEY,
+        pos INTEGER NOT NULL,
+        stroke_count INTEGER NOT NULL,
+        strokes TEXT NOT NULL,
+        medians TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX characters_by_count ON characters (stroke_count);
+    CREATE TABLE cues (
+        char TEXT NOT NULL,
+        pos INTEGER NOT NULL,
+        word TEXT NOT NULL,
+        pinyin TEXT NOT NULL,
+        meaning TEXT NOT NULL,
+        PRIMARY KEY (char, pos)
+    ) STRICT;
+
+    CREATE TABLE writing_progress (
+        char TEXT PRIMARY KEY,
+        level INTEGER NOT NULL CHECK (level BETWEEN 0 AND 5),
+        reviewed_on TEXT NOT NULL,
+        raised_on TEXT,
+        introduced_on TEXT,
+        pending INTEGER NOT NULL CHECK (pending IN (0, 1))
+    ) STRICT;
+
+    -- Load the content again, for the new tables.
+    DELETE FROM settings WHERE key = 'content';
+",
+];
 
 pub fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;

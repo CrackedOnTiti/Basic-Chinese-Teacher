@@ -3,12 +3,14 @@
 use std::error::Error;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 use chrono::{Local, NaiveDate, TimeDelta};
+use practice_core::progress::Deck;
 use practice_core::session::{Card, Feedback, Session};
 use practice_core::settings::Settings;
 use practice_core::words::ListedWord;
-use practice_core::{db, lessons, overview, settings, words};
+use practice_core::{db, lessons, overview, pace, settings, words, writing};
 use rusqlite::Connection;
 use tauri::{Manager, State};
 
@@ -22,6 +24,19 @@ fn today() -> NaiveDate {
 struct Open {
     conn: Connection,
     session: Option<Session>,
+    writing: Option<writing::Session>,
+    /// When the current card was shown.
+    shown: Option<Instant>,
+}
+
+impl Open {
+    /// Counts the time since the last card, then starts on the next one.
+    fn next_card(&mut self, deck: Deck) -> practice_core::Result<()> {
+        if let Some(shown) = self.shown.replace(Instant::now()) {
+            pace::record(&self.conn, deck, shown.elapsed().as_secs_f64())?;
+        }
+        Ok(())
+    }
 }
 
 /// Holds the reason when the database could not be opened, so the window can show it.
@@ -40,13 +55,19 @@ impl App {
         &self,
         f: impl FnOnce(&mut Session, &Connection) -> practice_core::Result<T>,
     ) -> Result<T, String> {
-        self.run(|open| match &mut open.session {
-            Some(session) => f(session, &open.conn),
-            None => Err(practice_core::Error::Invalid(
-                "No word session is open.".into(),
-            )),
-        })
+        self.run(|open| f(open.session.as_mut().ok_or_else(no_session)?, &open.conn))
     }
+
+    fn in_writing<T>(
+        &self,
+        f: impl FnOnce(&mut writing::Session, &Connection) -> practice_core::Result<T>,
+    ) -> Result<T, String> {
+        self.run(|open| f(open.writing.as_mut().ok_or_else(no_session)?, &open.conn))
+    }
+}
+
+fn no_session() -> practice_core::Error {
+    practice_core::Error::Invalid("No session is open.".into())
 }
 
 #[tauri::command]
@@ -91,12 +112,14 @@ fn search_words(app: State<App>, text: &str) -> Result<Vec<ListedWord>, String> 
 fn start_session(app: State<App>) -> Result<Option<Card>, String> {
     app.run(|open| {
         let session = Session::start(&open.conn, today(), fastrand::Rng::new())?;
+        open.shown = Some(Instant::now());
         open.session.insert(session).card(&open.conn)
     })
 }
 
 #[tauri::command]
 fn next_card(app: State<App>) -> Result<Option<Card>, String> {
+    app.run(|open| open.next_card(Deck::Words))?;
     app.in_session(|session, conn| session.card(conn))
 }
 
@@ -115,11 +138,46 @@ fn answer_word(app: State<App>, hanzi: &str, choice: Option<&str>) -> Result<Fee
     app.in_session(|session, conn| session.answer(conn, hanzi, choice, today()))
 }
 
+#[tauri::command]
+fn start_writing(app: State<App>) -> Result<Option<writing::Card>, String> {
+    app.run(|open| {
+        let session = writing::Session::start(&open.conn, today(), fastrand::Rng::new())?;
+        open.shown = Some(Instant::now());
+        open.writing.insert(session).card(&open.conn)
+    })
+}
+
+#[tauri::command]
+fn next_character(app: State<App>) -> Result<Option<writing::Card>, String> {
+    app.run(|open| open.next_card(Deck::Writing))?;
+    app.in_writing(|session, conn| session.card(conn))
+}
+
+#[tauri::command]
+fn claim_character(app: State<App>) -> Result<(), String> {
+    app.in_writing(|session, _| session.claim())
+}
+
+#[tauri::command]
+fn grade_writing(
+    app: State<App>,
+    drawings: Vec<writing::Drawing>,
+) -> Result<writing::Checked, String> {
+    app.in_writing(|session, conn| session.grade(conn, &drawings))
+}
+
+#[tauri::command]
+fn record_writing(app: State<App>, right: bool) -> Result<(), String> {
+    app.in_writing(|session, conn| session.record(conn, right, today()))
+}
+
 fn open(folder: &Path) -> Result<Open, Box<dyn Error>> {
     std::fs::create_dir_all(folder)?;
     Ok(Open {
         conn: db::open(&folder.join("practice.db"))?,
         session: None,
+        writing: None,
+        shown: None,
     })
 }
 
@@ -145,6 +203,11 @@ fn main() -> tauri::Result<()> {
             learn_word,
             know_word,
             answer_word,
+            start_writing,
+            next_character,
+            claim_character,
+            grade_writing,
+            record_writing,
         ])
         .run(tauri::generate_context!())
 }
