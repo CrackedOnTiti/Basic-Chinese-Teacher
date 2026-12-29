@@ -69,9 +69,9 @@ Six sections, 100 points, two hours:
 - A wrong grammar answer links to its lesson point.
 - Lookalike drill from `lookalikes.json`.
 
-### 4. Release
+### 4. Release (done)
 
-A merge to `main` runs a workflow that reads the version, creates the tag and publishes a GitHub release with a `.tar.gz` of the binary, a `.deb`, a `.rpm` and SHA256SUMS. It does nothing if the tag exists. Add an Arch `PKGBUILD` in `packaging/`.
+A merge to `main` runs a workflow that reads the version, creates the tag and publishes a GitHub release with a `.tar.gz` of the binary, a `.deb`, a `.rpm` and SHA256SUMS. It does nothing if the tag exists, so raise the version in `Cargo.toml` and `Cargo.lock` for a new release. The release also has an Arch `PKGBUILD` that installs the `.tar.gz`.
 
 ## Later
 
