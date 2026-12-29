@@ -55,7 +55,7 @@
       <Lessons />
     {:else if app.screen.name === "lesson"}
       {#key app.screen.lesson}
-        <Lesson lesson={app.screen.lesson} />
+        <Lesson {...app.screen} />
       {/key}
     {:else if app.screen.name === "words"}
       <Words />
