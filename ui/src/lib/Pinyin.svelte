@@ -3,8 +3,8 @@
   import { app } from "./state.svelte";
   import { syllables } from "./text";
 
-  let { zh, py }: { zh: string; py: string } = $props();
-  const shown = $derived(app.settings?.showPinyin ?? true);
+  let { zh, py, always = false }: { zh: string; py: string; always?: boolean } = $props();
+  const shown = $derived(always || (app.settings?.showPinyin ?? true));
 </script>
 
 <span class="line" lang="zh-Hans">
