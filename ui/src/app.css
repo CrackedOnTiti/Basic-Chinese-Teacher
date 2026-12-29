@@ -1,0 +1,150 @@
+@font-face {
+  font-family: "Andika";
+  font-weight: 400;
+  src: url("./assets/fonts/andika-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Andika";
+  font-weight: 700;
+  src: url("./assets/fonts/andika-latin-700-normal.woff2") format("woff2");
+}
+/* Tone marks such as ǎ and ǚ. */
+@font-face {
+  font-family: "Andika Ext";
+  font-weight: 400;
+  src: url("./assets/fonts/andika-latin-ext-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Andika Ext";
+  font-weight: 700;
+  src: url("./assets/fonts/andika-latin-ext-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Practice Kai";
+  src: url("./assets/fonts/practice-kai.woff2") format("woff2");
+}
+
+:root {
+  --paper: #ffffff;
+  --ink: #1d1a19;
+  --soft: #6b625f;
+  --rule: #ead3cf;
+  --grid: #dd8d80;
+  --red: #bd2c1a;
+  --red-ink: #ffffff;
+  --wash: #fdf3f1;
+  --good: #1f6b3a;
+  --good-wash: #edf6ef;
+  color-scheme: light;
+  font: 17px/1.5 "Andika", "Andika Ext", "Practice Kai", sans-serif;
+  /* The Chinese font has one weight. */
+  font-synthesis: none;
+  accent-color: var(--red);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #1b1716;
+    --ink: #f1e9e6;
+    --soft: #aa9d99;
+    --rule: #40312e;
+    --grid: #8f4a3f;
+    --red: #f0806e;
+    --red-ink: #1b1716;
+    --wash: #271f1d;
+    --good: #82c998;
+    --good-wash: #1c2a20;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #1b1716;
+  --ink: #f1e9e6;
+  --soft: #aa9d99;
+  --rule: #40312e;
+  --grid: #8f4a3f;
+  --red: #f0806e;
+  --red-ink: #1b1716;
+  --wash: #271f1d;
+  --good: #82c998;
+  --good-wash: #1c2a20;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.25;
+}
+h2 {
+  font-size: 1.2rem;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  border: 1px solid var(--grid);
+  border-radius: 3px;
+  background: var(--paper);
+  padding: 0.5rem 1rem;
+}
+button:hover:not(:disabled) {
+  background: var(--wash);
+}
+button:disabled {
+  cursor: default;
+}
+button.main {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--red-ink);
+}
+button.main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 88%, var(--ink));
+}
+button.link {
+  border: 0;
+  padding: 0.25rem 0;
+  background: none;
+  color: var(--red);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+input,
+select {
+  border: 1px solid var(--grid);
+  border-radius: 3px;
+  background: var(--paper);
+  padding: 0.45rem 0.6rem;
+}
+:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+.soft {
+  color: var(--soft);
+}

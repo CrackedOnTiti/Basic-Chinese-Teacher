@@ -21,13 +21,17 @@ content/       lessons, words, questions and stroke data, loaded into SQLite at 
 
 One milestone is one or more pull requests to `dev`.
 
-### 1. Shell, lessons and words
+### 1. Shell, lessons and words (done)
 
 - Workspace, database, content import, CI.
 - Lessons: all of `content/lessons.json`, in order, with pinyin that can be hidden, the check for each point and the dialogue. Always optional.
 - Words: daily session with review and new words, word list with search in characters, English and pinyin without tones.
 
-Scheduling: levels 0 to 5, next review after 0, 1, 2, 3, 5 and 7 days. A right answer moves up at most one level a day. A wrong answer drops to 0 and comes back a few cards later. "I already know this" sets level 4. A word is solid from level 3. With an exam date set, nothing is scheduled after the day before, and new words per day are the ones left divided by the days left minus three.
+Questions get harder with the level: meaning, pinyin, characters from pinyin, characters from meaning. A new word is shown with an example, then asked twice, a few cards apart, before it moves up. Every word has an example sentence, from a lesson or from `content/examples.json`.
+
+A day starts at 4 in the morning, so a late session counts for the evening before.
+
+Scheduling: levels 0 to 5, next review after 0, 1, 2, 3, 5 and 7 days. A right answer moves up at most one level a day. A wrong answer drops to 0 and comes back a few cards later. "I already know this" sets level 4. A word is solid from level 3. With an exam date set, nothing is scheduled after the day before, and new words per day are the ones left divided by the days left minus three. The next review is computed from the last answer, so moving the exam date moves every review.
 
 ### 2. Handwriting
 
@@ -71,6 +75,7 @@ More lessons past beginner level, audio, more questions, Windows and macOS build
 ## Content rules
 
 - 他 and 她 share a pinyin, never offer both for a pinyin prompt. Same for any other pair.
+- `similar.json` lists the pairs below and more. Add to it when two words could answer the same prompt.
 - 块 and 元, 爸爸 and 父亲, 号 and 日 overlap in meaning, never offer both for a meaning prompt.
 - `alsoAccepted` in `sentences.json` lists other valid orders. If a valid one is missing, add it.
 - `wrong` in a lesson's `mistake` is shown as a mistake, never as a model.
