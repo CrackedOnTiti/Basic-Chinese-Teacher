@@ -222,3 +222,109 @@ pub fn add_time(conn: &Connection, id: i64, seconds: u32) -> Result<Option<u32>>
         .ok_or_else(|| Error::Invalid("This paper is already finished.".into()))?;
     Ok(time_left(serde_json::from_str(&kind)?, used))
 }
+
+/// Marks a paper and remembers how each question went.
+pub fn finish(conn: &mut Connection, id: i64, today: NaiveDate) -> Result<Report> {
+    let stored = read_open(conn, id)?;
+    let report = report_of(conn, id, &stored)?;
+    let tx = conn.transaction()?;
+    for (part, answers) in stored.parts.iter().zip(&stored.answers) {
+        for (q, answer) in part.questions.iter().zip(answers) {
+            let outcome = mark::outcome(q, answer);
+            // Leaving a practice early says nothing about the questions not reached.
+            if outcome == Outcome::Blank && stored.kind != Kind::Mock {
+                continue;
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO exam_history VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    serde_json::to_string(&part.section)?,
+                    q.key.item,
+                    outcome.scores(),
+                    id
+                ],
+            )?;
+        }
+    }
+    tx.execute(
+        "UPDATE papers SET finished_on = ?2, points = ?3 WHERE id = ?1",
+        params![id, today.to_string(), report.points],
+    )?;
+    tx.commit()?;
+    Ok(report)
+}
+
+/// The report of a paper that was finished before.
+pub fn finished(conn: &Connection, id: i64) -> Result<Report> {
+    let stored = read(conn, id)?;
+    if !stored.finished {
+        return Err(Error::Invalid("This paper is not finished yet.".into()));
+    }
+    report_of(conn, id, &stored)
+}
+
+fn report_of(conn: &Connection, id: i64, s: &Stored) -> Result<Report> {
+    mark::report(conn, id, s.kind, s.seconds, &s.parts, &s.answers)
+}
+
+/// Throws away a paper that is not finished.
+pub fn discard(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute(
+        "DELETE FROM papers WHERE id = ?1 AND finished_on IS NULL",
+        [id],
+    )?;
+    Ok(())
+}
+
+pub fn home(conn: &Connection) -> Result<Home> {
+    let mut q = conn.prepare(
+        "SELECT id, kind, coalesce(finished_on, started_on), points, seconds
+         FROM papers ORDER BY id DESC",
+    )?;
+    let rows = q.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, Option<u32>>(3)?,
+            r.get::<_, u32>(4)?,
+        ))
+    })?;
+    let mut home = Home {
+        open: Vec::new(),
+        mocks: Vec::new(),
+    };
+    for row in rows {
+        let (id, kind, day, points, seconds) = row?;
+        let summary = Summary {
+            id,
+            kind: serde_json::from_str(&kind)?,
+            day: day.parse().unwrap_or_default(),
+            points,
+            seconds,
+        };
+        if points.is_none() {
+            home.open.push(summary);
+        } else if summary.kind == Kind::Mock {
+            home.mocks.push(summary);
+        }
+    }
+    Ok(home)
+}
+
+pub(super) fn history(conn: &Connection) -> Result<HashMap<(Section, String), Past>> {
+    let mut q = conn.prepare("SELECT section, item, right, paper FROM exam_history")?;
+    let rows = q.query_map([], |r| {
+        let past = Past {
+            right: r.get(2)?,
+            paper: r.get(3)?,
+        };
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, past))
+    })?;
+    let mut out = HashMap::new();
+    for row in rows {
+        let (section, item, past) = row?;
+        out.insert((serde_json::from_str(&section)?, item), past);
+    }
+    Ok(out)
+}
