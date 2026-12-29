@@ -133,3 +133,54 @@
     {/if}
   </div>
 {/if}
+
+<style>
+  .bar {
+    position: sticky;
+    top: 3.1rem;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin: -1rem 0 1.5rem;
+    padding: 0.6rem 0;
+    background: var(--paper);
+    border-bottom: 1px solid var(--rule);
+  }
+  .tabs {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .tabs button {
+    padding: 0.3rem 0.7rem;
+    border-color: var(--rule);
+  }
+  .tabs button[aria-current] {
+    border-color: var(--red);
+    background: var(--wash);
+  }
+  .tabs span {
+    font-size: 0.8rem;
+  }
+  .tabs .full {
+    color: var(--good);
+  }
+  .time {
+    font-size: 1.3rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .short {
+    color: var(--red);
+  }
+  .task {
+    margin: 0.25rem 0 1.25rem;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 2rem;
+  }
+</style>
