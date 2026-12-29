@@ -169,6 +169,29 @@ impl Session {
         }
     }
 
+    /// Grades the current card. Nothing is stored until [`Session::record`].
+    pub fn grade(&mut self, conn: &Connection, drawings: &[Drawing]) -> Result<Checked> {
+        let item = self.queue.front().ok_or_else(no_card)?;
+        let targets = item.targets();
+        if drawings.len() != targets.len() {
+            return Err(Error::Invalid("Fill in every square.".into()));
+        }
+        let squares = targets
+            .iter()
+            .zip(drawings)
+            .map(|(char, drawing)| grade_square(conn, char, drawing))
+            .collect::<Result<Vec<_>>>()?;
+        let mut wrong: Vec<String> = squares
+            .iter()
+            .filter(|s| !s.verdict.right)
+            .map(|s| s.glyph.char.clone())
+            .collect();
+        wrong.dedup();
+        let right = wrong.is_empty();
+        self.graded = Some(wrong);
+        Ok(Checked { right, squares })
+    }
+
     fn requeue(&mut self, item: Item, after: usize) {
         self.queue.insert(after.min(self.queue.len()), item);
     }
