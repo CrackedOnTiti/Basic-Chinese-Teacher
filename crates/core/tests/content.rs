@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 
-use practice_core::content::{Line, examples, lessons, sentences, similar, words};
+use practice_core::content::{
+    Line, characters, examples, lessons, names, sentences, similar, strokes, words,
+};
 
 fn is_han(c: &char) -> bool {
     ('\u{4e00}'..='\u{9fff}').contains(c)
@@ -68,8 +70,7 @@ fn a_marked_mistake_is_never_a_model() {
 
 #[test]
 fn every_character_to_write_has_stroke_data() {
-    let strokes: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(include_str!("../../../content/strokes.json")).unwrap();
+    let strokes = strokes().unwrap();
     let words = words().unwrap().into_iter().map(|w| w.hanzi);
     let sentences = sentences().unwrap().into_iter().map(|s| s.words.concat());
     for text in words.chain(sentences) {
@@ -100,4 +101,21 @@ fn written_examples_use_their_word() {
         assert!(e.zh.contains(&e.word), "{}", e.word);
         assert!(seen.insert(e.word));
     }
+}
+
+#[test]
+fn characters_match_their_stroke_data_and_have_a_cue() {
+    let strokes = strokes().unwrap();
+    let mut known: Vec<_> = words().unwrap().into_iter().map(|w| w.hanzi).collect();
+    known.extend(names().unwrap().into_iter().map(|w| w.hanzi));
+    let mut seen = HashSet::new();
+    for c in characters().unwrap() {
+        let s = &strokes[&c.char];
+        assert_eq!(s.strokes.len(), c.strokes, "{}", c.char);
+        assert_eq!(s.medians.len(), c.strokes, "{}", c.char);
+        assert!(s.medians.iter().all(|m| m.len() > 1), "{}", c.char);
+        assert!(known.iter().any(|w| w.contains(&c.char)), "{}", c.char);
+        assert!(seen.insert(c.char));
+    }
+    assert_eq!(seen.len(), strokes.len());
 }

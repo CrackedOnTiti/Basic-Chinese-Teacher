@@ -285,3 +285,26 @@ fn every_word_has_an_example() {
         .unwrap();
     assert!(missing.is_empty(), "{missing:?}");
 }
+
+#[test]
+fn word_progress_survives_the_handwriting_migration() {
+    let dir = std::env::temp_dir().join(format!("practice-v1-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("practice.db");
+    let conn = db::open(&path).unwrap();
+    finish(&conn, day(1));
+    let before = Deck::Words.all(&conn).unwrap();
+    conn.execute_batch(
+        "DROP TABLE characters; DROP TABLE cues; DROP TABLE writing_progress;
+         PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    drop(conn);
+    let conn = db::open(&path).unwrap();
+    assert_eq!(Deck::Words.all(&conn).unwrap(), before);
+    let characters: u32 = conn
+        .query_row("SELECT count(*) FROM characters", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(characters, 295);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
