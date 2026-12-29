@@ -373,6 +373,100 @@ impl Drawer<'_> {
         })
     }
 
+    fn order(&mut self) -> Result<Part> {
+        let sentences = content::sentences()?;
+        let mut picked = self.ranked(Section::Order, sentences, |s| s.words.concat());
+        picked.truncate(Section::Order.size().0);
+        self.rng.shuffle(&mut picked);
+        let mut questions = Vec::new();
+        for s in picked {
+            let mut accepted = vec![s.words.concat()];
+            accepted.extend(s.also_accepted);
+            let mut options = s.words;
+            while accepted.contains(&options.concat()) {
+                self.rng.shuffle(&mut options);
+            }
+            let question = s.meaning.ends_with('?');
+            questions.push(Question {
+                asked: Asked {
+                    prompt: if question { "？" } else { "。" }.into(),
+                    hint: String::new(),
+                    options,
+                },
+                key: Key {
+                    item: accepted[0].clone(),
+                    accepted,
+                    equal: true,
+                    why: String::new(),
+                    pinyin: s.pinyin.join(" "),
+                    meaning: s.meaning,
+                    link: self.link(&s.point)?,
+                },
+            });
+        }
+        Ok(Part {
+            section: Section::Order,
+            bank: Vec::new(),
+            passage: None,
+            questions,
+        })
+    }
+
+    fn lookalikes(&mut self) -> Result<Part> {
+        let groups = content::lookalikes()?;
+        let all: Vec<(usize, usize)> = groups
+            .iter()
+            .enumerate()
+            .flat_map(|(g, group)| (0..group.len()).map(move |i| (g, i)))
+            .collect();
+        let id = |(g, i): &(usize, usize)| {
+            let group: String = groups[*g].iter().map(|l| l.char.as_str()).collect();
+            format!("{} {group}", groups[*g][*i].char)
+        };
+        let mut seen = HashSet::new();
+        let mut picked = self.ranked(Section::Lookalikes, all, id);
+        // One question for each group.
+        picked.retain(|(g, _)| seen.insert(*g));
+        picked.truncate(Section::Lookalikes.size().0);
+        let mut questions = Vec::new();
+        for (g, i) in picked {
+            let answer = &groups[g][i];
+            let mut options: Vec<String> = groups[g].iter().map(|l| l.char.clone()).collect();
+            self.rng.shuffle(&mut options);
+            let others = groups[g]
+                .iter()
+                .map(|l| format!("{} {}", l.char, l.meaning));
+            let lesson = self
+                .words
+                .iter()
+                .filter(|w| w.hanzi.contains(&answer.char))
+                .map(|w| w.lesson)
+                .min();
+            questions.push(Question {
+                asked: Asked {
+                    // Some meanings name a word with the character, such as "sleep (睡觉)".
+                    prompt: answer.meaning.replace(&answer.char, "_"),
+                    hint: answer.pinyin.clone(),
+                    options,
+                },
+                key: Key {
+                    item: id(&(g, i)),
+                    accepted: vec![answer.char.clone()],
+                    equal: false,
+                    why: others.collect::<Vec<_>>().join(", "),
+                    pinyin: answer.pinyin.clone(),
+                    meaning: answer.meaning.clone(),
+                    link: self.lesson_link(lesson.unwrap_or_default()),
+                },
+            });
+        }
+        Ok(Part {
+            section: Section::Lookalikes,
+            bank: Vec::new(),
+            passage: None,
+            questions,
+        })
+    }
 }
 
 fn reading_id(text: &content::Reading, q: &content::ReadingQuestion) -> String {
