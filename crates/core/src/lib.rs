@@ -4,8 +4,11 @@ pub mod content;
 pub mod db;
 pub mod error;
 pub mod lessons;
+pub mod overview;
 pub mod pinyin;
 pub mod schedule;
+pub mod session;
 pub mod settings;
+pub mod words;
 
 pub use error::{Error, Result};
