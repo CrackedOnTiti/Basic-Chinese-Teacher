@@ -11,10 +11,8 @@ A small Linux desktop app to learn beginner Chinese: words, characters, handwrit
 - 11 lessons with 55 points on sounds and grammar, each with examples, a common mistake and a quick check
 - 264 words with spaced repetition, spread over the days before your exam
 - Handwriting from memory for 295 characters, 10 new ones a day, with stroke order and your mistakes shown next to the correct character
-
-Still to come:
-
-- Practice for typical beginner exam questions, and full mock papers
+- Mock exams: six sections, 100 points, two hours, with every mistake explained and linked to its lesson
+- Practice for each section alone, and a drill for characters that look alike
 
 ---
 

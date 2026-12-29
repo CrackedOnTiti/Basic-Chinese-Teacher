@@ -51,7 +51,7 @@ Grading looks at the whole character after it is written, never at a stroke on i
 - Pointed out but still right: wrong order, wrong direction, two strokes joined, one stroke in two parts. None of these show on paper.
 - The learner has the last word and can count any result as right or wrong.
 
-### 3. Exam practice
+### 3. Exam practice (done)
 
 Six sections, 100 points, two hours:
 
@@ -68,6 +68,11 @@ Six sections, 100 points, two hours:
 - Questions answered wrong come back first, then new ones, then the oldest.
 - A wrong grammar answer links to its lesson point.
 - Lookalike drill from `lookalikes.json`.
+- The questions, measure words and choices never show pinyin, whatever the settings say.
+- An accepted measure word that is not the best one gets the points, with a warning that the teacher may expect the other.
+- In the last section only the order counts for the points. The writing can be skipped, and its result is shown apart.
+- The clock only runs while the mock is on screen. Every answer is saved at once.
+- A paper is stored with its questions, so new content never changes one that was started.
 
 ### 4. Release
 

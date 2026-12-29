@@ -16,6 +16,10 @@ const CHARACTERS: &str = include_str!("../../../content/characters.json");
 const STROKES: &str = include_str!("../../../content/strokes.json");
 const EXAMPLES: &str = include_str!("../../../content/examples.json");
 const SENTENCES: &str = include_str!("../../../content/sentences.json");
+const CHOICES: &str = include_str!("../../../content/grammar-choice.json");
+const MEASURES: &str = include_str!("../../../content/measure-words.json");
+const READINGS: &str = include_str!("../../../content/reading.json");
+const LOOKALIKES: &str = include_str!("../../../content/lookalikes.json");
 
 /// Raise this when the loading code changes what ends up in the tables.
 const LOADER_VERSION: u32 = 1;
@@ -93,6 +97,61 @@ pub struct Sentence {
     pub pinyin: Vec<String>,
     pub meaning: String,
     pub also_accepted: Vec<String>,
+    /// The lesson point to read again, or a whole lesson such as `l8`.
+    pub point: String,
+}
+
+/// A sentence with a blank `_`, or a question on its own, and three options.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Choice {
+    pub question: String,
+    pub correct: String,
+    pub wrong: Vec<String>,
+    pub why: String,
+    pub point: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Measure {
+    pub sentence: String,
+    /// The one to learn first.
+    pub accepted: Vec<String>,
+    pub note: String,
+    pub point: String,
+    /// Every accepted word is as good as the first.
+    #[serde(default)]
+    pub equal: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reading {
+    pub text: String,
+    /// One token for each character, `-` for punctuation and digits.
+    pub pinyin: Vec<String>,
+    pub questions: Vec<ReadingQuestion>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadingQuestion {
+    pub question: String,
+    pub correct: String,
+    pub wrong: Vec<String>,
+    /// The part of the text with the answer. `……` stands between two parts.
+    pub evidence: String,
+    pub point: String,
+}
+
+/// One of a group of characters that are easy to confuse.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lookalike {
+    pub char: String,
+    pub pinyin: String,
+    pub meaning: String,
 }
 
 /// An example for a word that no lesson or sentence shows well.
@@ -159,6 +218,22 @@ pub fn examples() -> Result<Vec<WordExample>> {
 
 pub fn sentences() -> Result<Vec<Sentence>> {
     Ok(serde_json::from_str(SENTENCES)?)
+}
+
+pub fn choices() -> Result<Vec<Choice>> {
+    Ok(serde_json::from_str(CHOICES)?)
+}
+
+pub fn measures() -> Result<Vec<Measure>> {
+    Ok(serde_json::from_str(MEASURES)?)
+}
+
+pub fn readings() -> Result<Vec<Reading>> {
+    Ok(serde_json::from_str(READINGS)?)
+}
+
+pub fn lookalikes() -> Result<Vec<Vec<Lookalike>>> {
+    Ok(serde_json::from_str(LOOKALIKES)?)
 }
 
 fn fingerprint() -> String {

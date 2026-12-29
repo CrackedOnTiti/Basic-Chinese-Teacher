@@ -5,7 +5,11 @@ export type Screen =
   | { name: "session" }
   | { name: "writing" }
   | { name: "lessons" }
-  | { name: "lesson"; lesson: number }
+  /** `point` is scrolled into view, `report` is the exam to go back to. */
+  | { name: "lesson"; lesson: number; point?: string | null; report?: number }
+  | { name: "exams" }
+  | { name: "paper"; id: number }
+  | { name: "report"; id: number }
   | { name: "words" }
   | { name: "settings" };
 

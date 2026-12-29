@@ -1,14 +1,22 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api, type Lesson } from "../lib/api";
   import Pinyin from "../lib/Pinyin.svelte";
   import PointCheck from "../lib/PointCheck.svelte";
   import { app, attempt, go, updateSettings } from "../lib/state.svelte";
 
-  let { lesson }: { lesson: number } = $props();
+  let {
+    lesson,
+    point: wanted = null,
+    report,
+  }: { lesson: number; point?: string | null; report?: number } = $props();
 
   let l = $state<Lesson>();
-  onMount(async () => (l = await attempt(api.lesson(lesson))));
+  onMount(async () => {
+    l = await attempt(api.lesson(lesson));
+    await tick();
+    if (wanted) document.getElementById(wanted)?.scrollIntoView();
+  });
 
   function openLesson(next: number | null | undefined) {
     if (next != null) go({ name: "lesson", lesson: next });
@@ -18,7 +26,13 @@
 {#if l}
   <header>
     <div>
-      <button class="link" onclick={() => go({ name: "lessons" })}>All lessons</button>
+      {#if report !== undefined}
+        <button class="link" onclick={() => go({ name: "report", id: report })}>
+          Back to the results
+        </button>
+      {:else}
+        <button class="link" onclick={() => go({ name: "lessons" })}>All lessons</button>
+      {/if}
       <h1>{l.lesson}. {l.title} <span class="zh" lang="zh-Hans">{l.titleZh}</span></h1>
       <p class="soft">{l.goal}</p>
     </div>
@@ -33,7 +47,7 @@
   </header>
 
   {#each l.points as point (point.id)}
-    <section>
+    <section id={point.id} class={{ wanted: point.id === wanted }}>
       <h2>{point.name}</h2>
       <p>{point.explain}</p>
       <ul>
@@ -93,6 +107,11 @@
     margin: 2rem 0;
     padding-top: 1.5rem;
     border-top: 1px solid var(--grid);
+    /* Clear of the menu when it is scrolled to. */
+    scroll-margin-top: 3rem;
+  }
+  .wanted h2 {
+    color: var(--red);
   }
   h2 {
     margin-bottom: 0.4rem;

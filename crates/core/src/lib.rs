@@ -3,6 +3,7 @@
 pub mod content;
 pub mod db;
 pub mod error;
+pub mod exam;
 pub mod geometry;
 pub mod grading;
 pub mod lessons;
