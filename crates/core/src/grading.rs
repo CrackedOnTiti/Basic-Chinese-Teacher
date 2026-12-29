@@ -138,3 +138,130 @@ fn cost(gap: Gap) -> f64 {
     }
     (place + shape) / 2.0
 }
+
+/// Pairs drawn lines with strokes so that the total cost is lowest. Leaving a line or a stroke
+/// alone costs 1. This is the Hungarian method on a square table padded with "alone" entries.
+fn pair(costs: &[Vec<f64>], strokes: usize) -> Vec<Option<usize>> {
+    let drawn = costs.len();
+    let n = drawn + strokes;
+    // Larger than any total, so a refused pair is never better than leaving both alone.
+    let refused = 4.0 * n as f64;
+    let at = |line: usize, stroke: usize| match (line < drawn, stroke < strokes) {
+        (true, true) => costs[line][stroke].min(refused),
+        (false, false) => 0.0,
+        _ => 1.0,
+    };
+    let (mut u, mut v) = (vec![0.0; n + 1], vec![0.0; n + 1]);
+    let mut line_of = vec![n; n + 1];
+    for line in 0..n {
+        let mut column = n;
+        line_of[n] = line;
+        let mut lowest = vec![f64::INFINITY; n + 1];
+        let mut previous = vec![n; n + 1];
+        let mut used = vec![false; n + 1];
+        loop {
+            used[column] = true;
+            let row = line_of[column];
+            let (mut delta, mut next) = (f64::INFINITY, n);
+            for j in (0..n).filter(|&j| !used[j]) {
+                let reduced = at(row, j) - u[row] - v[j];
+                if reduced < lowest[j] {
+                    lowest[j] = reduced;
+                    previous[j] = column;
+                }
+                if lowest[j] < delta {
+                    delta = lowest[j];
+                    next = j;
+                }
+            }
+            for j in 0..=n {
+                if used[j] {
+                    u[line_of[j]] += delta;
+                    v[j] -= delta;
+                } else {
+                    lowest[j] -= delta;
+                }
+            }
+            column = next;
+            if line_of[column] == n {
+                break;
+            }
+        }
+        while column != n {
+            line_of[column] = line_of[previous[column]];
+            column = previous[column];
+        }
+        line_of[n] = n;
+    }
+    let mut pairs = vec![None; drawn];
+    for (stroke, &line) in line_of.iter().enumerate().take(strokes) {
+        if line < drawn && costs[line][stroke].is_finite() {
+            pairs[line] = Some(stroke);
+        }
+    }
+    pairs
+}
+
+/// Drawn lines after fitting, and which stroke each one is.
+struct Match {
+    lines: Vec<Line>,
+    pairs: Vec<Option<usize>>,
+    total: f64,
+}
+
+fn match_with(fit: Fit, drawn: &[Line], strokes: &[Line]) -> Match {
+    let lines: Vec<Line> = drawn.iter().map(|l| fit.apply(l)).collect();
+    let costs: Vec<Vec<f64>> = lines
+        .iter()
+        .map(|l| strokes.iter().map(|s| cost(l.gap(s))).collect())
+        .collect();
+    let pairs = pair(&costs, strokes.len());
+    let paired: Vec<f64> = pairs
+        .iter()
+        .enumerate()
+        .filter_map(|(line, stroke)| stroke.map(|s| costs[line][s]))
+        .collect();
+    let alone = lines.len() + strokes.len() - 2 * paired.len();
+    Match {
+        total: paired.iter().sum::<f64>() + alone as f64,
+        lines,
+        pairs,
+    }
+}
+
+/// Tries the drawing as it is and framed like the character, and improves each fit step by step.
+fn best_match(drawn: &[Line], strokes: &[Line]) -> Match {
+    const STEPS: usize = 4;
+    let mut best = match_with(Fit::NONE, drawn, strokes);
+    let starts = [Some(Fit::NONE), Fit::frames(drawn, strokes)];
+    for mut fit in starts.into_iter().flatten() {
+        for _ in 0..STEPS {
+            let found = match_with(fit, drawn, strokes);
+            let points: Vec<(Point, Point)> = found
+                .pairs
+                .iter()
+                .enumerate()
+                .filter_map(|(line, stroke)| Some((line, (*stroke)?)))
+                .flat_map(|(line, s)| {
+                    let back = found.lines[line].gap(&strokes[s]).backwards;
+                    let from = drawn[line].points.clone();
+                    let to = strokes[s].points.iter();
+                    let to: Vec<Point> = if back {
+                        to.rev().copied().collect()
+                    } else {
+                        to.copied().collect()
+                    };
+                    from.into_iter().zip(to)
+                })
+                .collect();
+            if found.total < best.total {
+                best = found;
+            }
+            match Fit::between(&points) {
+                Some(better) => fit = better,
+                None => break,
+            }
+        }
+    }
+    best
+}
