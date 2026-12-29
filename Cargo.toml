@@ -7,6 +7,10 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 
+# The tests go through thousands of questions.
+[profile.dev]
+opt-level = 1
+
 [profile.release]
 strip = true
 lto = "thin"
