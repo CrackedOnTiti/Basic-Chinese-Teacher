@@ -313,6 +313,8 @@ pub fn grade(drawn: &[Line], strokes: &[Line]) -> Verdict {
     let mut missing: Vec<usize> = (0..strokes.len())
         .filter(|s| !found.pairs.contains(&Some(*s)))
         .collect();
+    find_joined(&found, strokes, &mut marks, &mut missing);
+    find_split(&found, strokes, &mut marks, &mut missing);
     for (line, mark) in marks.iter_mut().enumerate() {
         if mark.is_none() && found.lines[line].length < SLIP {
             *mark = Some(Mark::Slip);
@@ -340,6 +342,76 @@ fn join(lines: &[Line]) -> Option<Line> {
 /// The cost of a line with the stroke it has now.
 fn cost_now(found: &Match, strokes: &[Line], line: usize) -> f64 {
     found.pairs[line].map_or(1.0, |s| cost(found.lines[line].gap(&strokes[s])))
+}
+
+/// One line that is closer to two or three strokes in a row than to one of them.
+fn find_joined(
+    found: &Match,
+    strokes: &[Line],
+    marks: &mut [Option<Mark>],
+    missing: &mut Vec<usize>,
+) {
+    for line in 0..marks.len() {
+        let own = found.pairs[line];
+        let free = |s: usize| own == Some(s) || missing.contains(&s);
+        let mut best = (cost_now(found, strokes, line), None);
+        for from in 0..strokes.len() {
+            for to in (from + 1..strokes.len()).take(2) {
+                if !(from..=to).all(free) || own.is_some_and(|s| !(from..=to).contains(&s)) {
+                    continue;
+                }
+                let Some(run) = join(&strokes[from..=to]) else {
+                    continue;
+                };
+                let cost = cost(found.lines[line].gap(&run));
+                if cost < best.0 {
+                    best = (cost, Some((from, to)));
+                }
+            }
+        }
+        if let (_, Some((from, to))) = best {
+            marks[line] = Some(Mark::Joined { from, to });
+            missing.retain(|s| !(from..=to).contains(s));
+        }
+    }
+}
+
+/// Two lines in a row that make one stroke together.
+fn find_split(
+    found: &Match,
+    strokes: &[Line],
+    marks: &mut [Option<Mark>],
+    missing: &mut Vec<usize>,
+) {
+    for line in 1..marks.len() {
+        let pair = [line - 1, line];
+        let stroke_of = |l: usize| match marks[l] {
+            Some(Mark::Good { stroke } | Mark::Backwards { stroke }) => Some(stroke),
+            _ => None,
+        };
+        // One of them may already be paired with the stroke, the other must be alone.
+        let candidates: Vec<usize> = match pair.map(|l| (marks[l].is_none(), stroke_of(l))) {
+            [(true, _), (true, _)] => missing.clone(),
+            [(true, _), (_, Some(s))] | [(_, Some(s)), (true, _)] => vec![s],
+            _ => continue,
+        };
+        let Some(whole) = join(&found.lines[line - 1..=line]) else {
+            continue;
+        };
+        let now = pair.map(|l| cost_now(found, strokes, l));
+        let best = candidates
+            .into_iter()
+            .map(|s| (cost(whole.gap(&strokes[s])), s))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((cost, stroke)) = best
+            && cost < now[0].min(now[1])
+        {
+            for l in pair {
+                marks[l] = Some(Mark::Split { stroke });
+            }
+            missing.retain(|s| *s != stroke);
+        }
+    }
 }
 
 /// A line left over near a stroke left over was meant as that stroke.
