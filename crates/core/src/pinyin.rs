@@ -30,6 +30,45 @@ pub fn query(s: &str) -> String {
     toneless(s).replace('v', "u")
 }
 
+/// The syllable of each character of a word: `túshūguǎn` for 图书馆 gives tú, shū and guǎn. An r
+/// at the end stands for 儿. None when the pinyin does not fit the word.
+pub fn syllables(word: &str, pinyin: &str) -> Option<Vec<String>> {
+    let vowel = |c: Option<&char>| c.is_some_and(|c| "aeiou".contains(plain(*c)));
+    let mut out: Vec<String> = Vec::new();
+    for part in pinyin.to_lowercase().split([' ', '\'']) {
+        let chars: Vec<char> = part.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            let start = i;
+            while i < chars.len() && !vowel(chars.get(i)) {
+                i += 1;
+            }
+            while vowel(chars.get(i)) {
+                i += 1;
+            }
+            // A consonant before a vowel belongs to the next syllable.
+            let ends = |s: &[char]| chars[i..].starts_with(s) && !vowel(chars.get(i + s.len()));
+            i += [&['n', 'g'][..], &['n'], &['r']]
+                .into_iter()
+                .find(|s| ends(s))
+                .map_or(0, <[char]>::len);
+            out.push(chars[start..i].iter().collect());
+        }
+    }
+    let count = word.chars().count();
+    if out.len() + 1 == count && word.ends_with('儿') {
+        out.last_mut()?.pop();
+        out.push("r".into());
+    }
+    (out.len() == count).then_some(out)
+}
+
+/// Whether two syllables could be written the same. One without a tone mark matches any tone.
+pub fn same_sound(a: &str, b: &str) -> bool {
+    let (ta, tb) = (toneless(a), toneless(b));
+    ta == tb && (a == b || ta == a || tb == b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -46,6 +85,31 @@ mod tests {
         assert_eq!(query("nver"), "nuer");
         assert_eq!(query("nü er"), "nuer");
         assert_eq!(query("nu3 er2"), "nuer");
+    }
+
+    #[test]
+    fn words_split_into_one_syllable_for_each_character() {
+        for (word, pinyin, expected) in [
+            ("图书馆", "túshūguǎn", "tú shū guǎn"),
+            ("女儿", "nǚ'ér", "nǚ ér"),
+            ("哪儿", "nǎr", "nǎ r"),
+            ("一下儿", "yíxiàr", "yí xià r"),
+            ("名字", "míngzi", "míng zi"),
+            ("可爱", "kě'ài", "kě ài"),
+        ] {
+            assert_eq!(syllables(word, pinyin).unwrap().join(" "), expected);
+        }
+        for w in crate::content::words().unwrap() {
+            assert!(syllables(&w.hanzi, &w.pinyin).is_some(), "{}", w.hanzi);
+        }
+    }
+
+    #[test]
+    fn a_neutral_tone_sounds_like_any_other() {
+        assert!(same_sound("shēng", "sheng"));
+        assert!(same_sound("tā", "tā"));
+        assert!(!same_sound("mǎi", "mài"));
+        assert!(!same_sound("nǎ", "nǎr"));
     }
 
     #[test]
