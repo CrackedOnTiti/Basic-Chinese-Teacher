@@ -176,6 +176,23 @@ fn a_wrong_neighbour_in_a_word_comes_back_too() {
 }
 
 #[test]
+fn a_right_word_counts_for_all_its_characters() {
+    let conn = open();
+    for c in ["我", "们"] {
+        Deck::Writing
+            .save(&conn, c, &Progress::known(day(1)))
+            .unwrap();
+    }
+    let mut rng = Rng::with_seed(3);
+    let mut session = start(&conn, day(6));
+    assert!(write_well(&conn, &mut session, day(6), &mut rng));
+    for c in ["我", "们"] {
+        assert_eq!(Deck::Writing.get(&conn, c).unwrap().unwrap().level, 5);
+    }
+    assert!(session.card(&conn).unwrap().unwrap().new);
+}
+
+#[test]
 fn bad_drawings_are_refused() {
     let conn = open();
     let mut session = start(&conn, day(1));

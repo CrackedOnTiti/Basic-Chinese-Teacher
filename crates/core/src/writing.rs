@@ -197,6 +197,7 @@ impl Session {
     pub fn record(&mut self, conn: &Connection, right: bool, today: NaiveDate) -> Result<()> {
         let mut wrong = self.graded.take().ok_or_else(no_card)?;
         let mut item = self.queue.pop_front().ok_or_else(no_card)?;
+        let word = item.steps[0] == Step::Word;
         if right {
             wrong.clear();
         } else if wrong.is_empty() {
@@ -228,6 +229,21 @@ impl Session {
             self.requeue(item, AGAIN_AFTER);
         } else {
             answer(conn, &item.char, true, today)?;
+            if word && wrong.is_empty() {
+                self.pass_others(conn, &item, today)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The whole word was right, so its other characters don't need a review of their own today.
+    fn pass_others(&mut self, conn: &Connection, word: &Item, today: NaiveDate) -> Result<()> {
+        for char in word.targets() {
+            let waits = |i: &Item| i.char == char && !i.new && i.steps.len() == 1;
+            if let Some(at) = self.queue.iter().position(waits) {
+                self.queue.remove(at);
+                answer(conn, &char, true, today)?;
+            }
         }
         Ok(())
     }
