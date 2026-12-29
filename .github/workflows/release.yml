@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The repository has SHA-256 commit ids, which the action takes for branch names.
+          ref: ${{ github.ref }}
+      - name: Version
+        id: version
+        run: |
+          tag=v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            echo "$tag is already published. Raise the version in Cargo.toml for a new release."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v6
+        if: steps.version.outputs.new
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Tools
+        if: steps.version.outputs.new
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Build
+        if: steps.version.outputs.new
+        run: packaging/build.sh
+      - name: Test
+        if: steps.version.outputs.new
+        run: |
+          npm --prefix ui test
+          cargo test --workspace
+      - name: Publish
+        if: steps.version.outputs.new
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG"
+          git push origin "$TAG"
+          # Without a release, the tag goes again, so the next run can try once more.
+          gh release create "$TAG" dist/* --verify-tag --title "Basic Chinese Practice $TAG" \
+            --notes-file packaging/release-notes.md ||
+            { git push origin ":refs/tags/$TAG"; exit 1; }
