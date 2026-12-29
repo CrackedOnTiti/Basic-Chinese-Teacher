@@ -7,6 +7,7 @@ pub mod geometry;
 pub mod grading;
 pub mod lessons;
 pub mod overview;
+pub mod pace;
 pub mod pinyin;
 pub mod progress;
 pub mod schedule;
