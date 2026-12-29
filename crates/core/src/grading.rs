@@ -265,3 +265,135 @@ fn best_match(drawn: &[Line], strokes: &[Line]) -> Match {
     }
     best
 }
+
+/// The strokes of a character as lines, from their stored middle lines.
+pub fn lines(medians: &[Vec<Point>]) -> Vec<Line> {
+    medians.iter().filter_map(|m| Line::new(m)).collect()
+}
+
+/// How far a drawing is from a character as a whole, about 0 to 1 for each stroke.
+pub fn distance(drawn: &[Line], strokes: &[Line]) -> f64 {
+    best_match(drawn, strokes).total
+}
+
+/// The candidate that the drawing is clearly closer to than to the character it should be.
+/// Only compares characters with the same number of strokes, such as 人 and 八.
+pub fn reads_as<'a, T>(
+    drawn: &[Line],
+    strokes: &[Line],
+    candidates: impl IntoIterator<Item = (&'a T, &'a [Line])>,
+) -> Option<&'a T> {
+    const CLEARLY: f64 = 0.85;
+    let limit = distance(drawn, strokes) * CLEARLY;
+    candidates
+        .into_iter()
+        .filter(|(_, other)| other.len() == strokes.len())
+        .map(|(name, other)| (distance(drawn, other), name))
+        .filter(|(d, _)| *d < limit)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, name)| name)
+}
+
+/// Grades drawn lines against the strokes of a character.
+pub fn grade(drawn: &[Line], strokes: &[Line]) -> Verdict {
+    let found = best_match(drawn, strokes);
+    let mut marks: Vec<Option<Mark>> = found
+        .pairs
+        .iter()
+        .enumerate()
+        .map(|(line, stroke)| {
+            let stroke = (*stroke)?;
+            Some(if found.lines[line].gap(&strokes[stroke]).backwards {
+                Mark::Backwards { stroke }
+            } else {
+                Mark::Good { stroke }
+            })
+        })
+        .collect();
+    let mut missing: Vec<usize> = (0..strokes.len())
+        .filter(|s| !found.pairs.contains(&Some(*s)))
+        .collect();
+    for (line, mark) in marks.iter_mut().enumerate() {
+        if mark.is_none() && found.lines[line].length < SLIP {
+            *mark = Some(Mark::Slip);
+        }
+    }
+    find_wrong(&found, strokes, &mut marks, &mut missing);
+    let mut marks: Vec<Mark> = marks
+        .into_iter()
+        .map(|m| m.unwrap_or(Mark::Extra))
+        .collect();
+    find_out_of_order(&mut marks);
+    let bad = |m: &Mark| matches!(m, Mark::Wrong { .. } | Mark::Extra);
+    Verdict {
+        right: !strokes.is_empty() && missing.is_empty() && !marks.iter().any(bad),
+        marks,
+        missing,
+    }
+}
+
+fn join(lines: &[Line]) -> Option<Line> {
+    let points: Vec<Point> = lines.iter().flat_map(|l| l.points.clone()).collect();
+    Line::new(&points)
+}
+
+/// The cost of a line with the stroke it has now.
+fn cost_now(found: &Match, strokes: &[Line], line: usize) -> f64 {
+    found.pairs[line].map_or(1.0, |s| cost(found.lines[line].gap(&strokes[s])))
+}
+
+/// A line left over near a stroke left over was meant as that stroke.
+fn find_wrong(
+    found: &Match,
+    strokes: &[Line],
+    marks: &mut [Option<Mark>],
+    missing: &mut Vec<usize>,
+) {
+    const NEAR: f64 = 350.0;
+    loop {
+        let alone = (0..marks.len()).filter(|&l| marks[l].is_none());
+        let closest = alone
+            .flat_map(|l| missing.iter().map(move |&s| (l, s)))
+            .map(|(l, s)| (found.lines[l].gap(&strokes[s]).place, l, s))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        match closest {
+            Some((place, line, stroke)) if place < NEAR => {
+                marks[line] = Some(Mark::Wrong { stroke });
+                missing.retain(|s| *s != stroke);
+            }
+            _ => return,
+        }
+    }
+}
+
+/// Marks as few lines as possible, so one stroke drawn too early is one mark.
+fn find_out_of_order(marks: &mut [Mark]) {
+    let order: Vec<(usize, usize)> = marks
+        .iter()
+        .enumerate()
+        .filter_map(|(line, m)| match m {
+            Mark::Good { stroke } | Mark::Backwards { stroke } | Mark::Split { stroke } => {
+                Some((line, *stroke))
+            }
+            Mark::Joined { from, .. } => Some((line, *from)),
+            _ => None,
+        })
+        .collect();
+    // The longest run of rising strokes is in order.
+    let mut runs: Vec<Vec<usize>> = Vec::new();
+    for (i, (_, stroke)) in order.iter().enumerate() {
+        let before = runs
+            .iter()
+            .filter(|run| run.last().is_some_and(|&l| order[l].1 <= *stroke))
+            .max_by_key(|run| run.len());
+        let mut run = before.cloned().unwrap_or_default();
+        run.push(i);
+        runs.push(run);
+    }
+    let in_order = runs.into_iter().max_by_key(Vec::len).unwrap_or_default();
+    for (i, (line, _)) in order.iter().enumerate() {
+        if let (false, Mark::Good { stroke }) = (in_order.contains(&i), &marks[*line]) {
+            marks[*line] = Mark::OutOfOrder { stroke: *stroke };
+        }
+    }
+}
