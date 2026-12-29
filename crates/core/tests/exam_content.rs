@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use practice_core::content;
 use serde_json::Value;
 
 fn read(json: &str) -> Vec<Value> {
@@ -74,6 +75,34 @@ fn sorted(s: &str) -> Vec<char> {
     let mut chars: Vec<char> = s.chars().collect();
     chars.sort_unstable();
     chars
+}
+
+#[test]
+fn every_question_has_a_lesson_to_read_again() {
+    let lessons = content::lessons().unwrap();
+    let exists = |target: &str| {
+        let points = lessons.iter().flat_map(|l| &l.points);
+        points.into_iter().any(|p| p.id == target)
+            || lessons.iter().any(|l| format!("l{}", l.lesson) == target)
+    };
+    let choices = content::choices().unwrap().into_iter().map(|q| q.point);
+    let measures = content::measures().unwrap().into_iter().map(|q| q.point);
+    let sentences = content::sentences().unwrap().into_iter().map(|q| q.point);
+    for point in choices.chain(measures).chain(sentences) {
+        assert!(exists(&point), "{point}");
+    }
+    let mut starts = HashSet::new();
+    for r in content::readings().unwrap() {
+        assert!(starts.insert(r.text.chars().take(8).collect::<String>()));
+        for q in r.questions {
+            assert!(exists(&q.point), "{}", q.point);
+            assert!(
+                q.evidence.split("……").all(|e| r.text.contains(e)),
+                "{}",
+                q.evidence
+            );
+        }
+    }
 }
 
 /// Whether the words can be put in some order to give the sentence.
