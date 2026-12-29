@@ -124,3 +124,105 @@ fn a_second_best_measure_word_gets_the_points_with_a_warning() {
     }
     assert!(warned > 10);
 }
+
+#[test]
+fn a_mock_survives_closing_the_app() {
+    let folder = std::env::temp_dir().join(format!("practice-exam-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("practice.db");
+    let mut conn = db::open(&path).unwrap();
+    let id = start(&mut conn, Kind::Mock, 1);
+    let before = exam::load(&conn, id).unwrap();
+    let picked = before.parts[3].questions[4].options[1].clone();
+    exam::save_answer(&conn, id, 3, 4, &choice(&picked)).unwrap();
+    assert_eq!(exam::add_time(&conn, id, 100).unwrap(), Some(TIME - 100));
+    drop(conn);
+
+    let mut conn = db::open(&path).unwrap();
+    assert_eq!(
+        start(&mut conn, Kind::Mock, 9),
+        id,
+        "goes on with the same one"
+    );
+    let after = exam::load(&conn, id).unwrap();
+    assert_eq!(after.seconds_left, Some(TIME - 100));
+    assert_eq!(after.parts[3].answers[4].choice, Some(picked));
+    for (a, b) in before.parts.iter().zip(&after.parts) {
+        assert_eq!((&a.questions, &a.bank), (&b.questions, &b.bank));
+    }
+    drop(conn);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn the_clock_stops_at_two_hours() {
+    let mut conn = db::open_in_memory().unwrap();
+    let id = start(&mut conn, Kind::Mock, 1);
+    assert_eq!(exam::add_time(&conn, id, TIME + 50).unwrap(), Some(0));
+    let option = exam::load(&conn, id).unwrap().parts[3].questions[0].options[0].clone();
+    assert!(exam::save_answer(&conn, id, 3, 0, &choice(&option)).is_err());
+    let report = exam::finish(&mut conn, id, day()).unwrap();
+    assert_eq!(report.seconds, TIME);
+    assert!(exam::finish(&mut conn, id, day()).is_err());
+    assert!(exam::add_time(&conn, id, 1).is_err());
+    let practice = start(&mut conn, Kind::Practice(Section::Reading), 1);
+    assert_eq!(exam::add_time(&conn, practice, 50).unwrap(), None);
+}
+
+#[test]
+fn answers_that_do_not_fit_are_refused() {
+    let mut conn = db::open_in_memory().unwrap();
+    let id = start(&mut conn, Kind::Mock, 1);
+    let save = |part, question, answer: &Answer| {
+        exam::save_answer(&conn, id, part, question, answer).is_err()
+    };
+    let order = |order: &[usize]| Answer {
+        order: order.to_vec(),
+        ..Answer::default()
+    };
+    assert!(save(3, 0, &choice("something else")));
+    assert!(save(9, 0, &Answer::default()) && save(0, 99, &Answer::default()));
+    assert!(save(5, 0, &order(&[0, 0])) && save(5, 0, &order(&[50])));
+    let written = Answer {
+        written: BTreeMap::from([(0, vec![Drawing(vec![vec![]])])]),
+        ..Answer::default()
+    };
+    assert!(save(5, 0, &written));
+    assert!(!save(5, 0, &order(&[1])), "half a sentence is saved too");
+}
+
+#[test]
+fn handwriting_is_marked_apart_from_the_points() {
+    let mut conn = db::open_in_memory().unwrap();
+    let id = start(&mut conn, Kind::Practice(Section::Order), 1);
+    let question = &key(&conn, id)[0].questions[0];
+    let words = &question.asked.options;
+    let draw = |c: char| {
+        let medians = glyph(&conn, &c.to_string()).unwrap().medians;
+        let down = |line: Vec<(f64, f64)>| line.into_iter().map(|p| (p.0, 900.0 - p.1)).collect();
+        Drawing(medians.into_iter().map(down).collect())
+    };
+    let mut written: BTreeMap<usize, Vec<Drawing>> = words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| (i, w.chars().map(draw).collect()))
+        .collect();
+    let count: usize = written.values().map(Vec::len).sum();
+    // One character is only a dash, and the words are in the wrong order.
+    written.get_mut(&0).unwrap()[0] = Drawing(vec![vec![(100.0, 100.0), (900.0, 100.0)]]);
+    let answer = Answer {
+        choice: None,
+        order: (0..words.len()).collect(),
+        written,
+    };
+    exam::save_answer(&conn, id, 0, 0, &answer).unwrap();
+    let report = exam::finish(&mut conn, id, day()).unwrap();
+    assert_eq!(report.points, 0);
+    let marked = &report.parts[0].questions;
+    let hand = marked[0].handwriting.as_ref().unwrap();
+    assert_eq!(
+        (hand.right, hand.written, hand.wrong.len()),
+        (count - 1, count, 1)
+    );
+    assert!(marked[1].handwriting.is_none(), "skipped");
+}
