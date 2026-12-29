@@ -96,3 +96,78 @@ pub fn outcome(question: &Question, answer: &Answer) -> Outcome {
     }
 }
 
+fn handwriting(
+    conn: &Connection,
+    question: &Question,
+    answer: &Answer,
+) -> Result<Option<Handwriting>> {
+    let mut out = Handwriting {
+        right: 0,
+        written: 0,
+        wrong: Vec::new(),
+    };
+    for (word, drawings) in &answer.written {
+        let Some(word) = question.asked.options.get(*word) else {
+            continue;
+        };
+        for (char, drawing) in word.chars().zip(drawings) {
+            if drawing.0.is_empty() {
+                continue;
+            }
+            out.written += 1;
+            let square = writing::grade_square(conn, &char.to_string(), drawing)?;
+            if square.verdict.right {
+                out.right += 1;
+            } else {
+                let drawing = drawing.clone();
+                out.wrong.push(Miss { square, drawing });
+            }
+        }
+    }
+    Ok((out.written > 0).then_some(out))
+}
+
+pub fn report(
+    conn: &Connection,
+    id: i64,
+    kind: Kind,
+    seconds: u32,
+    parts: &[Part],
+    answers: &[Vec<Answer>],
+) -> Result<Report> {
+    let mut reports = Vec::with_capacity(parts.len());
+    for (part, answers) in parts.iter().zip(answers) {
+        let each = part.section.size().1;
+        let mut questions = Vec::with_capacity(part.questions.len());
+        for (q, answer) in part.questions.iter().zip(answers) {
+            let key = q.key.clone();
+            questions.push(Marked {
+                outcome: outcome(q, answer),
+                prompt: q.asked.prompt.clone(),
+                hint: q.asked.hint.clone(),
+                given: given(q, answer),
+                correct: key.accepted.into_iter().next().unwrap_or_default(),
+                why: key.why,
+                pinyin: key.pinyin,
+                meaning: key.meaning,
+                link: key.link,
+                handwriting: handwriting(conn, q, answer)?,
+            });
+        }
+        let right = questions.iter().filter(|m| m.outcome.scores()).count();
+        reports.push(PartReport {
+            section: part.section,
+            points: right as u32 * each,
+            max: questions.len() as u32 * each,
+            questions,
+        });
+    }
+    Ok(Report {
+        id,
+        kind,
+        points: reports.iter().map(|p| p.points).sum(),
+        max: reports.iter().map(|p| p.max).sum(),
+        seconds,
+        parts: reports,
+    })
+}
