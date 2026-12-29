@@ -29,6 +29,8 @@ pub struct Lesson {
     pub goal: String,
     pub points: Vec<LessonPoint>,
     pub dialogue: Vec<Line>,
+    /// The number of the lesson after this one.
+    pub next: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -108,8 +110,14 @@ pub fn get(conn: &Connection, lesson: u32) -> Result<Lesson> {
             options,
         });
     }
+    let next = conn.query_row(
+        "SELECT min(lesson) FROM lessons WHERE lesson > ?1",
+        [lesson],
+        |r| r.get(0),
+    )?;
     Ok(Lesson {
         lesson,
+        next,
         title,
         title_zh,
         goal,

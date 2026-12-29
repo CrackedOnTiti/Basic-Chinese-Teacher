@@ -246,6 +246,8 @@ fn lesson_checks_are_graded_and_counted() {
     );
     assert_eq!(count(), 1);
     assert!(lessons::check(&conn, "nope", "", day(1)).is_err());
+    assert_eq!(lessons::get(&conn, 0).unwrap().next, Some(1));
+    assert_eq!(lessons::get(&conn, 10).unwrap().next, None);
 }
 
 #[test]
