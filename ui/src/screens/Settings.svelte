@@ -5,6 +5,13 @@
 
   let { settings }: { settings: Settings } = $props();
 
+  type PerDay = "wordsPerDay" | "charactersPerDay";
+  function setPerDay(key: PerDay, input: HTMLInputElement) {
+    const n = input.valueAsNumber;
+    if (Number.isInteger(n) && n >= 1 && n <= 100) updateSettings({ [key]: n });
+    else input.value = String(settings[key]);
+  }
+
   const themes: [Theme, string][] = [
     ["system", "Same as the system"],
     ["light", "Light"],
@@ -17,7 +24,8 @@
 <section>
   <h2>Exam date</h2>
   <p class="soft">
-    New words are spread over the days before it. The last three days are for reviews only.
+    New words are spread over the days before it. The last three days are for reviews only, and
+    the last two for characters.
   </p>
   <ExamDate date={settings.examDate} onchange={(examDate) => updateSettings({ examDate })} />
 </section>
@@ -31,11 +39,20 @@
     min="1"
     max="100"
     value={settings.wordsPerDay}
-    onchange={(e) => {
-      const n = e.currentTarget.valueAsNumber;
-      if (Number.isInteger(n) && n >= 1 && n <= 100) updateSettings({ wordsPerDay: n });
-      else e.currentTarget.value = String(settings.wordsPerDay);
-    }}
+    onchange={(e) => setPerDay("wordsPerDay", e.currentTarget)}
+  />
+</section>
+
+<section>
+  <h2><label for="characters-per-day">New characters to write a day</label></h2>
+  <p class="soft">The most useful ones come first. Ten take about twelve minutes, plus reviews.</p>
+  <input
+    id="characters-per-day"
+    type="number"
+    min="1"
+    max="100"
+    value={settings.charactersPerDay}
+    onchange={(e) => setPerDay("charactersPerDay", e.currentTarget)}
   />
 </section>
 
