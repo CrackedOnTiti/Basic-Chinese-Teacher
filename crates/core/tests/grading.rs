@@ -116,3 +116,101 @@ fn middle(line: &[Point]) -> Point2 {
         line.iter().map(|p| p.1).sum::<f64>() / n,
     )
 }
+
+#[test]
+fn a_pen_that_skips_or_drags_is_forgiven() {
+    let joined = accepted(|d, _, rng| {
+        if d.len() < 2 {
+            return false;
+        }
+        let k = rng.usize(..d.len() - 1);
+        let next = d.remove(k + 1);
+        d[k].extend(next);
+        true
+    });
+    assert!(joined > 0.97, "{joined}");
+    let split = accepted(|d, s, rng| {
+        let k = rng.usize(..d.len());
+        let rest = d[k].split_off(4);
+        d.insert(k + 1, rest);
+        lines(&s.medians)[k].length > 250.0
+    });
+    assert!(split > 0.97, "{split}");
+    let slips = accepted(|d, _, rng| {
+        let at = (rng.f64() * 1000.0, rng.f64() * 800.0);
+        d.insert(rng.usize(..=d.len()), vec![at]);
+        true
+    });
+    assert!(slips > 0.97, "{slips}");
+}
+
+#[test]
+fn order_and_direction_are_pointed_out() {
+    let bank: HashMap<_, _> = bank().into_iter().collect();
+    let ten = &bank["十"];
+    let mut drawn = ten.medians.clone();
+    drawn.swap(0, 1);
+    let v = check(&drawn, ten);
+    assert!(v.right);
+    assert!(v.marks.iter().any(|m| matches!(m, Mark::OutOfOrder { .. })));
+    let mut drawn = ten.medians.clone();
+    drawn[0].reverse();
+    let v = check(&drawn, ten);
+    assert!(v.right);
+    assert_eq!(v.marks[0], Mark::Backwards { stroke: 0 });
+}
+
+#[test]
+fn the_wrong_stroke_is_named() {
+    let bank: HashMap<_, _> = bank().into_iter().collect();
+    let three = &bank["三"];
+    let v = check(&three.medians[..2].to_vec(), three);
+    assert!(!v.right);
+    assert_eq!(v.missing.len(), 1);
+    // The upright of 十 drawn as a slant.
+    let ten = &bank["十"];
+    let drawn = vec![ten.medians[0].clone(), vec![(250.0, 700.0), (780.0, 100.0)]];
+    assert_eq!(check(&drawn, ten).marks[1], Mark::Wrong { stroke: 1 });
+}
+
+#[test]
+fn another_character_is_recognised() {
+    let bank = bank();
+    let all: Vec<_> = bank.iter().map(|(c, s)| (c, lines(&s.medians))).collect();
+    let find = |c: &str| &all.iter().find(|(name, _)| *name == c).unwrap().1;
+    let others = |c: &str| {
+        let c = c.to_string();
+        all.iter()
+            .filter(move |(name, _)| **name != c)
+            .map(|(name, l)| (*name, l.as_slice()))
+    };
+    let mut rng = Rng::with_seed(5);
+    for (wanted, written) in [("人", "八"), ("天", "元"), ("牛", "午"), ("我", "角")] {
+        let medians = &bank.iter().find(|(c, _)| c == written).unwrap().1.medians;
+        for _ in 0..20 {
+            let drawn = lines(&HURRIED.write(medians, &mut rng));
+            let seen = reads_as(&drawn, find(wanted), others(wanted));
+            assert_eq!(seen.map(String::as_str), Some(written));
+        }
+    }
+    for (c, s) in &bank {
+        let drawn = lines(&HURRIED.write(&s.medians, &mut rng));
+        assert_eq!(reads_as(&drawn, find(c), others(c)), None, "{c}");
+    }
+}
+
+#[test]
+fn nonsense_is_wrong_and_never_panics() {
+    let mut rng = Rng::with_seed(9);
+    for (_, s) in bank() {
+        assert!(!check(&vec![], &s).right);
+        let drawn: Drawing = (0..rng.usize(..40))
+            .map(|_| {
+                let n = rng.usize(..30);
+                let mut at = || rng.f64() * 1024.0;
+                (0..n).map(|_| (at(), at())).collect()
+            })
+            .collect();
+        assert!(!check(&drawn, &s).right);
+    }
+}
