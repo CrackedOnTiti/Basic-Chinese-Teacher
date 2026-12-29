@@ -140,6 +140,82 @@ export interface Checked {
   squares: Square[];
 }
 
+export type Section =
+  | "pinyin"
+  | "characters"
+  | "measures"
+  | "choices"
+  | "reading"
+  | "order"
+  | "lookalikes";
+export type ExamKind = { kind: "mock" } | { kind: "practice"; section: Section };
+
+export interface ExamSummary {
+  id: number;
+  kind: ExamKind;
+  day: string;
+  points: number | null;
+  seconds: number;
+}
+
+export interface Answer {
+  choice: string | null;
+  /** Positions in the given words. */
+  order: number[];
+  /** Drawings for each character of a word, by the position of the word. */
+  written: Record<number, Drawing[]>;
+}
+
+/** Changes one answer. The paper saves it right after. */
+export type OnAnswer = (question: number, change: (answer: Answer) => void) => void;
+
+export interface Asked {
+  prompt: string;
+  hint: string;
+  options: string[];
+}
+
+export interface ExamPart {
+  section: Section;
+  bank: string[];
+  passage: { zh: string; py: string } | null;
+  questions: Asked[];
+  answers: Answer[];
+}
+
+export interface Paper {
+  id: number;
+  kind: ExamKind;
+  secondsLeft: number | null;
+  parts: ExamPart[];
+}
+
+export interface Marked {
+  outcome: "right" | "accepted" | "wrong" | "blank";
+  prompt: string;
+  hint: string;
+  given: string;
+  correct: string;
+  why: string;
+  pinyin: string;
+  meaning: string;
+  link: { lesson: number; point: string | null; name: string };
+  handwriting: {
+    right: number;
+    written: number;
+    wrong: { square: Square; drawing: Drawing }[];
+  } | null;
+}
+
+export interface Report {
+  id: number;
+  kind: ExamKind;
+  points: number;
+  max: number;
+  seconds: number;
+  parts: { section: Section; points: number; max: number; questions: Marked[] }[];
+}
+
 export const api = {
   overview: () => invoke<Overview>("get_overview"),
   settings: () => invoke<Settings>("get_settings"),
@@ -159,5 +235,14 @@ export const api = {
   nextCharacter: () => invoke<WritingCard | null>("next_character"),
   claim: () => invoke<void>("claim_character"),
   grade: (drawings: Drawing[]) => invoke<Checked>("grade_writing", { drawings }),
+  examHome: () => invoke<{ open: ExamSummary[]; mocks: ExamSummary[] }>("exam_home"),
+  startExam: (kind: ExamKind) => invoke<number>("start_exam", { kind }),
+  openExam: (id: number) => invoke<Paper>("open_exam", { id }),
+  countExamTime: (id: number) => invoke<number | null>("count_exam_time", { id }),
+  saveExamAnswer: (id: number, part: number, question: number, answer: Answer) =>
+    invoke<void>("save_exam_answer", { id, part, question, answer }),
+  finishExam: (id: number) => invoke<void>("finish_exam", { id }),
+  examReport: (id: number) => invoke<Report>("exam_report", { id }),
+  discardExam: (id: number) => invoke<void>("discard_exam", { id }),
   record: (right: boolean) => invoke<void>("record_writing", { right }),
 };
