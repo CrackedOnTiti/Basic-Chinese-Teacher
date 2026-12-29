@@ -92,3 +92,52 @@
     </li>
   {/each}
 </ol>
+
+<style>
+  li {
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.9rem;
+  }
+  .sentence {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem;
+    min-height: 3rem;
+    border-bottom: 2px solid var(--grid);
+    font-size: 1.5rem;
+  }
+  .sentence button {
+    border-color: transparent;
+    padding: 0.2rem 0.4rem;
+  }
+  .words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.75rem 0 0.5rem 1.6rem;
+    font-size: 1.4rem;
+  }
+  .words button {
+    padding: 0.25rem 0.8rem;
+  }
+  .words button:disabled {
+    border-color: var(--rule);
+    color: var(--rule);
+  }
+  li > .link {
+    margin-left: 1.6rem;
+  }
+  .squares {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: 0.6rem;
+    margin: 0.75rem 0;
+  }
+</style>
