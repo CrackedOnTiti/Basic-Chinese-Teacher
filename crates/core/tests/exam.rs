@@ -226,3 +226,111 @@ fn handwriting_is_marked_apart_from_the_points() {
     );
     assert!(marked[1].handwriting.is_none(), "skipped");
 }
+
+#[test]
+fn many_papers_have_one_answer_to_everything() {
+    let conn = db::open_in_memory().unwrap();
+    let words = content::words().unwrap();
+    for seed in 0..300 {
+        let parts = exam::draw(&conn, Kind::Mock, &mut Rng::with_seed(seed)).unwrap();
+        let bank: HashSet<String> = parts[0].bank.iter().map(|p| joined(p)).collect();
+        assert_eq!(bank.len(), 10, "{:?}", parts[0].bank);
+        // Whatever goes in the blank, only one choice makes a word with that pinyin.
+        assert_eq!(parts[1].bank.len(), 12);
+        for q in &parts[1].questions {
+            let fits = |c: &&String| {
+                let word = q.asked.prompt.replace('_', c);
+                let same = |w: &&content::Word| joined(&w.pinyin) == joined(&q.asked.hint);
+                words.iter().filter(same).any(|w| w.hanzi == word)
+            };
+            let fitting: Vec<_> = parts[1].bank.iter().filter(fits).collect();
+            assert_eq!(fitting, [&q.key.accepted[0]], "{}", q.asked.hint);
+            let same = |p: &practice_core::exam::Question| p.key.item == q.key.item;
+            assert!(
+                !parts[0].questions.iter().any(same),
+                "given away in part one"
+            );
+        }
+        for q in &parts[5].questions {
+            assert!(!q.key.accepted.contains(&q.asked.options.concat()));
+            assert!(
+                q.key
+                    .accepted
+                    .iter()
+                    .all(|a| order(&q.asked.options, a).is_some())
+            );
+        }
+    }
+}
+
+#[test]
+fn every_section_can_be_practised_alone() {
+    let mut conn = db::open_in_memory().unwrap();
+    for section in Section::EXAM.into_iter().chain([Section::Lookalikes]) {
+        let id = start(&mut conn, Kind::Practice(section), 3);
+        let (count, points) = section.size();
+        let open = exam::load(&conn, id).unwrap();
+        assert_eq!(
+            (open.parts.len(), open.parts[0].questions.len()),
+            (1, count)
+        );
+        assert_eq!(open.seconds_left, None);
+        answer_all(&conn, id, 0);
+        let report = exam::finish(&mut conn, id, day()).unwrap();
+        assert_eq!(report.points, count as u32 * points);
+    }
+}
+
+#[test]
+fn look_alikes_do_not_show_the_answer() {
+    let conn = db::open_in_memory().unwrap();
+    for seed in 0..50 {
+        let kind = Kind::Practice(Section::Lookalikes);
+        let parts = exam::draw(&conn, kind, &mut Rng::with_seed(seed)).unwrap();
+        for q in &parts[0].questions {
+            assert!(!q.asked.prompt.contains(&q.key.accepted[0]));
+            assert!(!q.key.link.name.is_empty());
+        }
+    }
+}
+
+#[test]
+fn mistakes_come_back_first_then_new_questions() {
+    let mut conn = db::open_in_memory().unwrap();
+    let kind = Kind::Practice(Section::Choices);
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let items = |conn: &Connection, id| -> HashSet<String> {
+        let part = &key(conn, id)[0];
+        part.questions.iter().map(|q| q.key.item.clone()).collect()
+    };
+    let first = start(&mut conn, kind, 1);
+    answer_all(&conn, first, 0);
+    let wrong = key(&conn, first)[0].questions[0].clone();
+    let other = wrong
+        .asked
+        .options
+        .iter()
+        .find(|o| !wrong.key.accepted.contains(o));
+    exam::save_answer(&conn, first, 0, 0, &choice(other.unwrap())).unwrap();
+    // A question left blank in practice counts as not seen.
+    let blank = key(&conn, first)[0].questions[1].key.item.clone();
+    exam::save_answer(&conn, first, 0, 1, &Answer::default()).unwrap();
+    let before = items(&conn, first);
+    exam::finish(&mut conn, first, day()).unwrap();
+    let second = start(&mut conn, kind, 2);
+    let after = items(&conn, second);
+    assert!(after.contains(&wrong.key.item));
+    let again: Vec<_> = after.intersection(&before).collect();
+    assert!(again.iter().all(|i| **i == wrong.key.item || **i == blank));
+    exam::discard(&conn, second).unwrap();
+    // Every choice comes up within five papers.
+    for seed in 0..5 {
+        let id = start(&mut conn, kind, seed);
+        answer_all(&conn, id, 0);
+        items(&conn, id)
+            .into_iter()
+            .for_each(|i| *seen.entry(i).or_default() += 1);
+        exam::finish(&mut conn, id, day()).unwrap();
+    }
+    assert_eq!(seen.len(), content::choices().unwrap().len());
+}
