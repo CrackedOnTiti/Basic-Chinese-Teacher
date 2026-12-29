@@ -13,5 +13,6 @@ pub mod schedule;
 pub mod session;
 pub mod settings;
 pub mod words;
+pub mod writing;
 
 pub use error::{Error, Result};
