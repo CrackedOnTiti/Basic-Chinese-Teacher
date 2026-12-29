@@ -4,6 +4,7 @@ pub mod content;
 pub mod db;
 pub mod error;
 pub mod geometry;
+pub mod grading;
 pub mod lessons;
 pub mod overview;
 pub mod pinyin;
