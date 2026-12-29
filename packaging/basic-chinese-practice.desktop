@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Basic Chinese Practice
+Comment=Learn beginner Chinese: words, characters, handwriting and grammar
+Exec=basic-chinese-practice
+Icon=basic-chinese-practice
+Categories=Education;Languages;
+Keywords=Chinese;Mandarin;Hanzi;Pinyin;
+StartupWMClass=basic-chinese-practice
+Terminal=false

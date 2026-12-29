@@ -17,5 +17,32 @@
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
-  "bundle": { "icon": ["icons/icon.png"] }
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm"],
+    "icon": ["icons/icon.png"],
+    "category": "Education",
+    "longDescription": "Words, handwriting from memory, grammar lessons and mock exams. It runs offline and keeps everything on your machine.",
+    "publisher": "CrackedOnTiti",
+    "homepage": "https://github.com/CrackedOnTiti/basic-chinese-teacher",
+    "linux": {
+      "deb": {
+        "section": "education",
+        "desktopTemplate": "../packaging/basic-chinese-practice.desktop",
+        "files": {
+          "/usr/share/doc/basic-chinese-practice/copyright": "../LICENSE",
+          "/usr/share/doc/basic-chinese-practice/strokes-LICENSE.txt": "../content/strokes-LICENSE.txt",
+          "/usr/share/doc/basic-chinese-practice/fonts-LICENSE.txt": "../ui/src/assets/fonts/LICENSE.txt"
+        }
+      },
+      "rpm": {
+        "desktopTemplate": "../packaging/basic-chinese-practice.desktop",
+        "files": {
+          "/usr/share/doc/basic-chinese-practice/copyright": "../LICENSE",
+          "/usr/share/doc/basic-chinese-practice/strokes-LICENSE.txt": "../content/strokes-LICENSE.txt",
+          "/usr/share/doc/basic-chinese-practice/fonts-LICENSE.txt": "../ui/src/assets/fonts/LICENSE.txt"
+        }
+      }
+    }
+  }
 }

@@ -2,7 +2,9 @@
 
 A small Linux desktop app to learn beginner Chinese: words, characters, handwriting, grammar and exam practice. It runs offline and keeps everything on your machine.
 
-> In development, no release yet.
+## Install
+
+Get the [latest release](https://github.com/CrackedOnTiti/basic-chinese-teacher/releases/latest) for 64-bit Linux: a `.deb`, a `.rpm`, a `PKGBUILD` for Arch, or a `.tar.gz` to unpack and run. It needs WebKitGTK 4.1, so Ubuntu 24.04, Debian 13, Fedora 40 or later.
 
 ---
 
@@ -47,6 +49,8 @@ npm --prefix ui ci
 npm --prefix ui run build
 cargo run --release
 ```
+
+`packaging/build.sh` makes the packages in `dist/`.
 
 Your progress is in `~/.local/share/basic-chinese-practice/practice.db`.
 
