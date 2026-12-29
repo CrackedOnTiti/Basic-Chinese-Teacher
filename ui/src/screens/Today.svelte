@@ -1,16 +1,46 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, type LessonSummary, type Overview } from "../lib/api";
+  import { api, type Daily, type LessonSummary, type Overview } from "../lib/api";
   import Grid from "../lib/Grid.svelte";
-  import { attempt, go } from "../lib/state.svelte";
+  import { attempt, go, type Screen } from "../lib/state.svelte";
   import { longDate, plural } from "../lib/text";
 
   let o = $state<Overview>();
   onMount(async () => (o = await attempt(api.overview())));
 
-  const todo = $derived(o ? o.reviews + o.newWords : 0);
+  type Work = { title: string; screen: Screen; daily: Daily; done: string };
+  const work = $derived<Work[]>(
+    o
+      ? [
+          {
+            title: "Words",
+            screen: { name: "session" },
+            daily: o.words,
+            done: "All words are done for today.",
+          },
+          {
+            title: "Writing",
+            screen: { name: "writing" },
+            daily: o.writing,
+            done: "All characters are done for today.",
+          },
+        ]
+      : [],
+  );
+  const maps = $derived(
+    o
+      ? [
+          { one: "word", daily: o.words, how: "It fills up as you remember it longer." },
+          { one: "character", daily: o.writing, how: "It fills up as you write it from memory." },
+        ]
+      : [],
+  );
+  const solid = (daily: Daily, one: string) =>
+    `${daily.solid} of ${plural(daily.levels.length, one)} are solid`;
+  const summary = ({ reviews, new: fresh }: Daily) =>
+    [reviews && `${reviews} to review`, fresh && `${fresh} new`].filter(Boolean).join(", ");
   // The next word of the course, as the picture of the day.
-  const picture = $derived(o?.words.find(([, level]) => level === null)?.[0] ?? "好");
+  const picture = $derived(o?.words.levels.find(([, level]) => level === null)?.[0] ?? "好");
 
   function openLesson(next: LessonSummary | null | undefined) {
     if (next) go({ name: "lesson", lesson: next.lesson });
@@ -35,21 +65,19 @@
         </p>
       {/if}
 
-      <div class="words">
-        {#if todo > 0}
-          <p>
-            {[
-              o.reviews && `${plural(o.reviews, "word")} to review`,
-              o.newWords && plural(o.newWords, "new word"),
-            ]
-              .filter(Boolean)
-              .join(" and ")} today.
-          </p>
-          <button class="main" onclick={() => go({ name: "session" })}>Practise words</button>
-        {:else}
-          <p>All words are done for today.</p>
-        {/if}
-      </div>
+      <ul class="work">
+        {#each work as { title, screen, daily, done } (title)}
+          <li>
+            {#if daily.reviews + daily.new > 0}
+              <button class="main" onclick={() => go(screen)}>{title}</button>
+              <span>{summary(daily)}</span>
+              <span class="soft">about {plural(daily.minutes, "minute")}</span>
+            {:else}
+              <span class="soft">{done}</span>
+            {/if}
+          </li>
+        {/each}
+      </ul>
 
       {#if o.nextLesson}
         <p class="lesson">
@@ -63,15 +91,22 @@
     </div>
   </div>
 
-  <section>
-    <h2>{o.solid} of {o.words.length} words are solid</h2>
-    <p class="soft">One square for each word. It fills up as you remember it longer.</p>
-    <div class="map" role="img" aria-label="{o.solid} of {o.words.length} words are solid">
-      {#each o.words as [hanzi, level] (hanzi)}
-        <span title={hanzi} style:--fill="{level === null ? 0 : 12 + level * 17.6}%"></span>
-      {/each}
-    </div>
-  </section>
+  {#each maps as { one, daily, how } (one)}
+    <section>
+      <h2>{solid(daily, one)}</h2>
+      <p class="soft">
+        One square for each {one}. {how}
+        {#if one === "character" && o.charactersByExam !== null}
+          At this pace you will have started {o.charactersByExam} by the exam.
+        {/if}
+      </p>
+      <div class="map" role="img" aria-label={solid(daily, one)}>
+        {#each daily.levels as [item, level] (item)}
+          <span title={item} style:--fill="{level === null ? 0 : 12 + level * 17.6}%"></span>
+        {/each}
+      </div>
+    </section>
+  {/each}
 {/if}
 
 <style>
@@ -84,11 +119,19 @@
   .top > div {
     flex: 1 1 20rem;
   }
-  .words {
+  .work {
+    display: grid;
+    gap: 0.75rem;
     margin: 1.5rem 0;
   }
-  .words button {
-    margin-top: 0.75rem;
+  .work li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 1rem;
+  }
+  .work button {
+    min-width: 7rem;
   }
   .lesson {
     display: flex;
